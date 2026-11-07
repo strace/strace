@@ -46,6 +46,20 @@ dyxlat_get(const struct dyxlat *const dyxlat)
 	return &dyxlat->xlat;
 }
 
+static void
+dyxlat_append_entry(struct dyxlat *const dyxlat, const uint64_t val,
+		    const char *const str, const size_t len)
+{
+	if (dyxlat->xlat.size >= dyxlat->allocated)
+		dyxlat->xlat.data = dyxlat->data =
+			xgrowarray(dyxlat->data, &dyxlat->allocated,
+				   sizeof(struct xlat_data));
+
+	dyxlat->data[dyxlat->xlat.size].val = val;
+	dyxlat->data[dyxlat->xlat.size].str = xstrndup(str, len);
+	dyxlat->xlat.size++;
+}
+
 void
 dyxlat_add_pair(struct dyxlat *const dyxlat, const uint64_t val,
 		const char *const str, const size_t len)
@@ -62,12 +76,5 @@ dyxlat_add_pair(struct dyxlat *const dyxlat, const uint64_t val,
 		}
 	}
 
-	if (dyxlat->xlat.size >= dyxlat->allocated)
-		dyxlat->xlat.data = dyxlat->data =
-			xgrowarray(dyxlat->data, &dyxlat->allocated,
-				   sizeof(struct xlat_data));
-
-	dyxlat->data[dyxlat->xlat.size].val = val;
-	dyxlat->data[dyxlat->xlat.size].str = xstrndup(str, len);
-	dyxlat->xlat.size++;
+	dyxlat_append_entry(dyxlat, val, str, len);
 }
