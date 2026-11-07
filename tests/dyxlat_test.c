@@ -26,6 +26,19 @@ lookup_val(const struct dyxlat *const dyxlat, const uint64_t val)
 	return NULL;
 }
 
+static uint64_t
+lookup_str(const struct dyxlat *const dyxlat, const char *const str,
+	   const uint64_t default_val)
+{
+	const struct xlat *const x = dyxlat_get(dyxlat);
+
+	for (size_t i = 0; i < x->size; ++i) {
+		if (x->data[i].str && strcmp(x->data[i].str, str) == 0)
+			return x->data[i].val;
+	}
+	return default_val;
+}
+
 static void
 assert_size(const char *const msg, const size_t expected,
 	    const struct dyxlat *const dyxlat)
@@ -50,9 +63,18 @@ assert_str(const char *const msg, const char *const expected,
 }
 
 static void
+assert_val(const char *const msg, const uint64_t expected,
+	   const uint64_t actual)
+{
+	if (expected != actual)
+		error_msg_and_fail("%s: expected %" PRIu64 ", actual %" PRIu64,
+				   msg, expected, actual);
+}
+
+static void
 test_empty_table(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2);
+	struct dyxlat *d = dyxlat_alloc(2, false);
 	const struct xlat *const x = dyxlat_get(d);
 
 	if (x->type != XT_NORMAL)
@@ -67,7 +89,7 @@ test_empty_table(void)
 static void
 test_zero_capacity(void)
 {
-	struct dyxlat *d = dyxlat_alloc(0);
+	struct dyxlat *d = dyxlat_alloc(0, false);
 
 	assert_size("zero capacity initial empty", 0, d);
 	dyxlat_add_pair(d, 1, "foo", 3);
@@ -82,7 +104,7 @@ test_zero_capacity(void)
 static void
 test_basic(void)
 {
-	struct dyxlat *d = dyxlat_alloc(4);
+	struct dyxlat *d = dyxlat_alloc(4, false);
 
 	assert_size("initial empty", 0, d);
 
@@ -105,7 +127,7 @@ test_basic(void)
 static void
 test_oob_same_val_trailing_nul(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2);
+	struct dyxlat *d = dyxlat_alloc(2, false);
 
 	/*
 	 * When len includes the terminating NUL byte, xstrndup allocates
@@ -126,7 +148,7 @@ test_oob_same_val_trailing_nul(void)
 static void
 test_empty_string(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2);
+	struct dyxlat *d = dyxlat_alloc(2, false);
 
 	/* Empty string with len = 0 */
 	dyxlat_add_pair(d, 10, "", 0);
@@ -147,7 +169,7 @@ test_empty_string(void)
 static void
 test_subslice_without_nul(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2);
+	struct dyxlat *d = dyxlat_alloc(2, false);
 	const char buf[] = "abcdefgh";
 
 	dyxlat_add_pair(d, 20, buf, 3);
@@ -164,7 +186,7 @@ test_subslice_without_nul(void)
 static void
 test_update(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2);
+	struct dyxlat *d = dyxlat_alloc(2, false);
 
 	dyxlat_add_pair(d, 30, "foobar", 6);
 	assert_str("initial foobar", "foobar", lookup_val(d, 30));
@@ -195,7 +217,7 @@ test_update(void)
 static void
 test_nul_followed_by_bytes(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2);
+	struct dyxlat *d = dyxlat_alloc(2, false);
 	static const char buf[] = { 'f', 'o', 'o', '\0', 'e', 'x', 't' };
 
 	dyxlat_add_pair(d, 50, buf, sizeof(buf));
@@ -217,7 +239,7 @@ test_nul_followed_by_bytes(void)
 static void
 test_grow_array(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2);
+	struct dyxlat *d = dyxlat_alloc(2, false);
 	char buf[32];
 
 	for (uint64_t i = 1; i <= 64; ++i) {
@@ -240,6 +262,120 @@ test_grow_array(void)
 	dyxlat_free(d);
 }
 
+static void
+test_non_bijective(void)
+{
+	struct dyxlat *d = dyxlat_alloc(2, false);
+
+	/* Multiple different vals can have the same string */
+	dyxlat_add_pair(d, 1, "foo", 3);
+	dyxlat_add_pair(d, 2, "foo", 3);
+	dyxlat_add_pair(d, 3, "foo", 3);
+	assert_size("size with duplicate strings", 3, d);
+	assert_str("lookup val 1", "foo", lookup_val(d, 1));
+	assert_str("lookup val 2", "foo", lookup_val(d, 2));
+	assert_str("lookup val 3", "foo", lookup_val(d, 3));
+	assert_val("lookup str foo returns first match", 1, lookup_str(d, "foo", 0));
+
+	/* Updating val 2 should not affect val 1 or val 3 */
+	dyxlat_add_pair(d, 2, "bar", 3);
+	assert_size("size after updating val 2", 3, d);
+	assert_str("lookup val 1 after update", "foo", lookup_val(d, 1));
+	assert_str("lookup val 2 after update", "bar", lookup_val(d, 2));
+	assert_str("lookup val 3 after update", "foo", lookup_val(d, 3));
+	assert_val("lookup str bar", 2, lookup_str(d, "bar", 0));
+
+	dyxlat_free(d);
+}
+
+static void
+test_bijective(void)
+{
+	struct dyxlat *d = dyxlat_alloc(2, true);
+
+	dyxlat_add_pair(d, 1, "foo", 3);
+	dyxlat_add_pair(d, 2, "bar", 3);
+	assert_size("initial bijective size", 2, d);
+	assert_str("lookup val 1", "foo", lookup_val(d, 1));
+	assert_str("lookup val 2", "bar", lookup_val(d, 2));
+	assert_val("lookup str foo", 1, lookup_str(d, "foo", 0));
+	assert_val("lookup str bar", 2, lookup_str(d, "bar", 0));
+
+	/* Re-adding same pair is a no-op */
+	dyxlat_add_pair(d, 1, "foo", 3);
+	assert_size("size after re-add same pair", 2, d);
+
+	/* Reassigning existing string 'foo' to a new val (3) replaces val 1 */
+	dyxlat_add_pair(d, 3, "foo", 3);
+	assert_size("size after reassigning string foo", 2, d);
+	assert_str("lookup val 1 is gone", NULL, lookup_val(d, 1));
+	assert_str("lookup val 3 is foo", "foo", lookup_val(d, 3));
+	assert_val("lookup str foo is now 3", 3, lookup_str(d, "foo", 0));
+
+	/* Updating existing val 3 to a new string 'baz' */
+	dyxlat_add_pair(d, 3, "baz", 3);
+	assert_size("size after updating val 3 to baz", 2, d);
+	assert_str("lookup val 3 is baz", "baz", lookup_val(d, 3));
+	assert_val("lookup str foo is gone", 0, lookup_str(d, "foo", 0));
+	assert_val("lookup str baz is 3", 3, lookup_str(d, "baz", 0));
+
+	/*
+	 * Reassigning existing string 'baz' to existing val 2:
+	 * val 2 originally had 'bar'.
+	 * baz was val 3.
+	 * Now val 2 has 'baz', and val 3 is merged/removed.
+	 */
+	dyxlat_add_pair(d, 2, "baz", 3);
+	assert_size("size after colliding reassign", 1, d);
+	assert_str("lookup val 2 is baz", "baz", lookup_val(d, 2));
+	assert_str("lookup val 3 is gone", NULL, lookup_val(d, 3));
+	assert_val("lookup str bar is gone", 0, lookup_str(d, "bar", 0));
+	assert_val("lookup str baz is 2", 2, lookup_str(d, "baz", 0));
+
+	/* Replace the first entry with the updated last entry. */
+	dyxlat_add_pair(d, 4, "qux", 3);
+	dyxlat_add_pair(d, 2, "qux", 3);
+	assert_size("size after replacing first entry", 1, d);
+	assert_str("lookup val 2 is qux", "qux", lookup_val(d, 2));
+	assert_str("lookup val 4 is gone", NULL, lookup_val(d, 4));
+	assert_val("lookup str baz is gone", 0, lookup_str(d, "baz", 0));
+	assert_val("lookup str qux is 2", 2, lookup_str(d, "qux", 0));
+
+	dyxlat_free(d);
+}
+
+static void
+test_bijective_slices(void)
+{
+	struct dyxlat *d = dyxlat_alloc(2, true);
+	static const char foo[] = { 'f', 'o', 'o' };
+	static const char foo_nul[] = { 'f', 'o', 'o', '\0', 'x' };
+
+	dyxlat_add_pair(d, 1, "foobar", 6);
+	dyxlat_add_pair(d, 2, foo, sizeof(foo));
+	assert_size("a prefix is not a match", 2, d);
+	assert_str("lookup val 1 is foobar", "foobar", lookup_val(d, 1));
+	assert_str("lookup val 2 is foo", "foo", lookup_val(d, 2));
+
+	dyxlat_add_pair(d, 3, foo_nul, sizeof(foo_nul));
+	assert_size("reassign using an embedded NUL", 2, d);
+	assert_str("lookup val 2 is gone", NULL, lookup_val(d, 2));
+	assert_val("lookup str foo is 3", 3, lookup_str(d, "foo", 0));
+
+	const char *const foobar = lookup_val(d, 1);
+	dyxlat_add_pair(d, 1, foobar, sizeof(foo) + 1);
+	assert_str("replace with a slice of the old string", "foob",
+		   lookup_val(d, 1));
+
+	dyxlat_add_pair(d, 4, foo, 0);
+	dyxlat_add_pair(d, 5, "", 1);
+	assert_size("reassign an empty string", 3, d);
+	assert_str("lookup val 4 is gone", NULL, lookup_val(d, 4));
+	assert_val("lookup empty string is 5", 5, lookup_str(d, "", 0));
+
+	dyxlat_free(d);
+}
+
 int
 main(void)
 {
@@ -252,5 +388,8 @@ main(void)
 	test_update();
 	test_nul_followed_by_bytes();
 	test_grow_array();
+	test_non_bijective();
+	test_bijective();
+	test_bijective_slices();
 	return 0;
 }
