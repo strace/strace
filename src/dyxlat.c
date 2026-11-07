@@ -55,11 +55,27 @@ dyxlat_get(const struct dyxlat *const dyxlat)
 	return &dyxlat->xlat;
 }
 
+static void
+dyxlat_append_entry(struct dyxlat *const dyxlat, const uint64_t val,
+		    const char *const str, const size_t len)
+{
+	struct xlat_data *data = dyxlat_data(dyxlat);
+
+	if (dyxlat->xlat.size >= dyxlat->allocated) {
+		data = xgrowarray(data, &dyxlat->allocated, sizeof(*data));
+		dyxlat->xlat.data = data;
+	}
+
+	data[dyxlat->xlat.size].val = val;
+	data[dyxlat->xlat.size].str = xstrndup(str, len);
+	dyxlat->xlat.size++;
+}
+
 void
 dyxlat_add_pair(struct dyxlat *const dyxlat, const uint64_t val,
 		const char *const str, const size_t len)
 {
-	struct xlat_data *data = dyxlat_data(dyxlat);
+	struct xlat_data *const data = dyxlat_data(dyxlat);
 
 	for (size_t i = 0; i < dyxlat->xlat.size; ++i) {
 		if (data[i].val == val) {
@@ -73,12 +89,5 @@ dyxlat_add_pair(struct dyxlat *const dyxlat, const uint64_t val,
 		}
 	}
 
-	if (dyxlat->xlat.size >= dyxlat->allocated) {
-		data = xgrowarray(data, &dyxlat->allocated, sizeof(*data));
-		dyxlat->xlat.data = data;
-	}
-
-	data[dyxlat->xlat.size].val = val;
-	data[dyxlat->xlat.size].str = xstrndup(str, len);
-	dyxlat->xlat.size++;
+	dyxlat_append_entry(dyxlat, val, str, len);
 }
