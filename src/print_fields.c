@@ -567,6 +567,12 @@ tprint_null(void)
 	}
 }
 
+void
+tprint_addr(unsigned long long addr)
+{
+	PRINT_VAL_ADDR(addr);
+}
+
 /* Syscall return values. */
 
 void
