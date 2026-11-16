@@ -603,7 +603,10 @@ void
 tprints_sysret_string(const char *name, const char *str)
 {
 	tprints_sysret_next(name);
-	tprintf_string("(%s)", str);
+	if (structured_output)
+		tprints_object_field_string(name, str);
+	else
+		tprintf_string("(%s)", str);
 }
 
 void
