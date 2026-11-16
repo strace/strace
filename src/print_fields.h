@@ -234,7 +234,9 @@ extern void tprint_event_end(void);
 				tprint_array_next();			\
 			else						\
 				tprint_array_begin();			\
+			tprint_object_begin();				\
 			print_val_((where_).field_[i_]);		\
+			tprint_object_end();				\
 		}							\
 		tprint_array_end();					\
 	} while (0)
@@ -258,6 +260,7 @@ extern void tprint_event_end(void);
 				tprint_array_next();			\
 			else						\
 				tprint_array_begin();			\
+			tprint_object_begin();				\
 			for (size_t j_ = 0;				\
 			     j_ < ARRAY_SIZE((where_).field_[i_]);	\
 			     ++j_) {					\
@@ -265,9 +268,12 @@ extern void tprint_event_end(void);
 					tprint_array_next();		\
 				else					\
 					tprint_array_begin();		\
+				tprint_object_begin();			\
 				print_val_((where_).field_[i_][j_]);	\
+				tprint_object_end();			\
 			}						\
 			tprint_array_end();				\
+			tprint_object_end();				\
 		}							\
 		tprint_array_end();					\
 	} while (0)
