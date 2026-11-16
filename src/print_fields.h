@@ -88,6 +88,7 @@ extern void tprints_xlat_const(const char *str);
 extern void tprints_xlat_sym(const char *str);
 extern void tprints_xlat_dflt(const char *dflt);
 
+extern void tprint_rlim(unsigned long long lim, const char *str);
 extern void tprint_negated_begin(long long raw);
 extern void tprint_negated_end(void);
 extern void tprint_char(unsigned char c);
