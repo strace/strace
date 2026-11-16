@@ -100,6 +100,8 @@ extern void tprint_sysret_pseudo_rval(void);
 extern void tprint_sysret_interrupted(void);
 extern void tprint_sysret_end(void);
 
+extern void tprint_syscall_duration(long long sec, long nsec);
+
 # define PRINT_VAL_D(val_)						\
 	do {								\
 		tprints_object_type("decimal");				\
