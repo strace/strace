@@ -1671,19 +1671,22 @@ dumpiov_upto(struct tcb *const tcp, const int len, const kernel_ulong_t addr,
 		return;
 	}
 	if (umoven(tcp, addr, size, iov) >= 0) {
-		for (int i = 0; i < len; ++i) {
+		int i;
+
+		for (i = 0; i < len; ++i) {
 			kernel_ulong_t iov_len = iov_iov_len(i);
 			if (iov_len > data_size)
 				iov_len = data_size;
 			if (!iov_len)
 				break;
 			data_size -= iov_len;
-			/* include the buffer number to make it easy to
-			 * match up the trace with the source */
-			tprintf_string(" * %" PRI_klu " bytes in buffer %d\n",
-				       iov_len, i);
+			if (!i)
+				tprint_io_dump_iov_begin();
+			tprint_io_dump_iov_buffer(iov_len, i);
 			dumpstr(tcp, iov_iov_base(i), iov_len);
 		}
+		if (i)
+			tprint_io_dump_iov_end();
 	}
 	free(iov);
 #undef sizeof_iov
@@ -1692,27 +1695,12 @@ dumpiov_upto(struct tcb *const tcp, const int len, const kernel_ulong_t addr,
 #undef iov
 }
 
-void
-dumpstr(struct tcb *const tcp, const kernel_ulong_t addr,
-	const kernel_ulong_t len)
+static void
+dumpstr_data(struct tcb *const tcp, const kernel_ulong_t addr,
+	     const kernel_ulong_t len)
 {
-	/* xx xx xx xx xx xx xx xx  xx xx xx xx xx xx xx xx  1234567890123456 */
 	enum {
-		HEX_BIT = 4,
-
-		DUMPSTR_GROUP_BYTES = 8,
-		DUMPSTR_GROUPS = 2,
-		DUMPSTR_WIDTH_BYTES = DUMPSTR_GROUP_BYTES * DUMPSTR_GROUPS,
-
-		/** Width of formatted dump in characters.  */
-		DUMPSTR_WIDTH_CHARS = DUMPSTR_WIDTH_BYTES +
-			sizeof("xx") * DUMPSTR_WIDTH_BYTES + DUMPSTR_GROUPS,
-
-		DUMPSTR_GROUP_MASK = DUMPSTR_GROUP_BYTES - 1,
-		DUMPSTR_BYTES_MASK = DUMPSTR_WIDTH_BYTES - 1,
-
-		/** Minimal width of the offset field in the output.  */
-		DUMPSTR_OFFS_MIN_CHARS = 5,
+		DUMPSTR_WIDTH_BYTES = IO_DUMP_LINE_BYTES,
 
 		/** Arbitrarily chosen internal dumpstr buffer limit.  */
 		DUMPSTR_BUF_MAXSZ = 1 << 16,
@@ -1721,10 +1709,6 @@ dumpstr(struct tcb *const tcp, const kernel_ulong_t addr,
 	static_assert(!(DUMPSTR_BUF_MAXSZ % DUMPSTR_WIDTH_BYTES),
 		      "Maximum internal buffer size should be divisible "
 		      "by amount of bytes dumped per line");
-	static_assert(!(DUMPSTR_GROUP_BYTES & DUMPSTR_GROUP_MASK),
-		      "DUMPSTR_GROUP_BYTES is not power of 2");
-	static_assert(!(DUMPSTR_WIDTH_BYTES & DUMPSTR_BYTES_MASK),
-		      "DUMPSTR_WIDTH_BYTES is not power of 2");
 
 	if (len > len + DUMPSTR_WIDTH_BYTES || addr + len < addr) {
 		debug_func_msg("len %" PRI_klu " at addr %#" PRI_klx
@@ -1750,80 +1734,40 @@ dumpstr(struct tcb *const tcp, const kernel_ulong_t addr,
 		strsize = alloc_size;
 	}
 
-	/**
-	 * Characters needed in order to print the offset field. We calculate
-	 * it this way in order to avoid ilog2_64 call most of the time.
-	 */
-	const int offs_chars = len > (1 << (DUMPSTR_OFFS_MIN_CHARS * HEX_BIT))
-		? 1 + ilog2_klong(len - 1) / HEX_BIT : DUMPSTR_OFFS_MIN_CHARS;
 	kernel_ulong_t i = 0;
-	const unsigned char *src;
+	const unsigned char *src = str;
 
 	while (i < len) {
-		/*
-		 * It is important to overwrite all the byte values, as we
-		 * re-use the buffer in order to avoid its re-initialisation.
-		 */
-		static char outbuf[] = {
-			[0 ... DUMPSTR_WIDTH_CHARS - 1] = ' ',
-			'\0'
-		};
-		char *dst = outbuf;
-
 		/* Fetching data from tracee.  */
 		if (!i || (i % DUMPSTR_BUF_MAXSZ) == 0) {
 			kernel_ulong_t fetch_size = MIN(len - i, alloc_size);
 
 			if (umoven(tcp, addr + i, fetch_size, str) < 0) {
-				/*
-				 * Don't silently abort if we have printed
-				 * something already.
-				 */
-				if (i)
-					tprintf_string(" | <Cannot fetch %" PRI_klu
-						       " byte%s from pid %d"
-						       " @%#" PRI_klx ">\n",
-						       fetch_size,
-						       fetch_size == 1 ? "" : "s",
-						       tcp->pid, addr + i);
+				tprint_io_dump_fetch_failed(len, fetch_size,
+							    tcp->pid, addr + i,
+							    i);
 				return;
 			}
 			src = str;
 		}
 
-		/* hex dump */
-		do {
-			if (i < len) {
-				dst = sprint_byte_hex(dst, *src);
-			} else {
-				*dst++ = ' ';
-				*dst++ = ' ';
-			}
-			dst++; /* space is there */
-			i++;
-			if ((i & DUMPSTR_GROUP_MASK) == 0)
-				dst++; /* space is there */
-			src++;
-		} while (i & DUMPSTR_BYTES_MASK);
-
-		/* ASCII dump */
-		i -= DUMPSTR_WIDTH_BYTES;
-		src -= DUMPSTR_WIDTH_BYTES;
-		do {
-			if (i < len) {
-				if (is_print(*src))
-					*dst++ = *src;
-				else
-					*dst++ = '.';
-			} else {
-				*dst++ = ' ';
-			}
-			src++;
-		} while (++i & DUMPSTR_BYTES_MASK);
-
-		tprintf_string(" | %0*" PRI_klx "  %s |\n",
-			       offs_chars, i - DUMPSTR_WIDTH_BYTES, outbuf);
+		tprint_io_dump_line(src, MIN(len - i, DUMPSTR_WIDTH_BYTES),
+				    i, len);
+		src += DUMPSTR_WIDTH_BYTES;
+		i += DUMPSTR_WIDTH_BYTES;
 	}
+}
+
+void
+dumpstr(struct tcb *const tcp, const kernel_ulong_t addr,
+	const kernel_ulong_t len)
+{
+	if (!len)
+		return;
+
+	tprint_io_dump_begin();
+	dumpstr_data(tcp, addr, len);
+	tprint_io_dump_end();
 }
 
 bool

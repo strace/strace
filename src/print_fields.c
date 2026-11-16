@@ -11,6 +11,7 @@
 #include "hyperlink.h"
 #include "print_fields.h"
 #include "print_utils.h"
+#include "static_assert.h"
 
 /*
  * Group printers by purpose and keep begin/next/end families together.
@@ -835,5 +836,138 @@ tprint_syscall_exit_line_end(void)
 
 void
 tprint_syscall_exit_event_end(void)
+{
+}
+
+/* Other events and data dumps. */
+
+void
+tprint_io_dump_begin(void)
+{
+}
+
+static void
+print_hex_dump_line(const unsigned char *data, unsigned int size,
+		    unsigned long long offset, unsigned long long total_size)
+{
+	/* xx xx xx xx xx xx xx xx  xx xx xx xx xx xx xx xx  1234567890123456 */
+	enum {
+		HEX_BIT = 4,
+
+		DUMPSTR_GROUP_BYTES = 8,
+		DUMPSTR_WIDTH_BYTES = IO_DUMP_LINE_BYTES,
+		DUMPSTR_GROUPS = DUMPSTR_WIDTH_BYTES / DUMPSTR_GROUP_BYTES,
+
+		/** Width of formatted dump in characters.  */
+		DUMPSTR_WIDTH_CHARS = DUMPSTR_WIDTH_BYTES +
+			sizeof("xx") * DUMPSTR_WIDTH_BYTES + DUMPSTR_GROUPS,
+
+		DUMPSTR_GROUP_MASK = DUMPSTR_GROUP_BYTES - 1,
+
+		/** Minimal width of the offset field in the output.  */
+		DUMPSTR_OFFS_MIN_CHARS = 5,
+	};
+
+	static_assert(!(DUMPSTR_GROUP_BYTES & DUMPSTR_GROUP_MASK),
+		      "DUMPSTR_GROUP_BYTES is not power of 2");
+	static_assert(!(DUMPSTR_WIDTH_BYTES & DUMPSTR_GROUP_MASK),
+		      "DUMPSTR_WIDTH_BYTES is not divisible "
+		      "by DUMPSTR_GROUP_BYTES");
+
+	/**
+	 * Characters needed in order to print the offset field. We calculate
+	 * it this way in order to avoid ilog2_64 call most of the time.
+	 */
+	const int offs_chars =
+		total_size > (1 << (DUMPSTR_OFFS_MIN_CHARS * HEX_BIT))
+		? 1 + ilog2_64(total_size - 1) / HEX_BIT
+		: DUMPSTR_OFFS_MIN_CHARS;
+	/*
+	 * It is important to overwrite all the byte values, as we
+	 * re-use the buffer in order to avoid its re-initialisation.
+	 */
+	static char outbuf[] = {
+		[0 ... DUMPSTR_WIDTH_CHARS - 1] = ' ',
+		'\0'
+	};
+	char *dst = outbuf;
+	unsigned int i;
+
+	/* hex dump */
+	for (i = 0; i < DUMPSTR_WIDTH_BYTES; ++i) {
+		if (i < size) {
+			dst = sprint_byte_hex(dst, data[i]);
+		} else {
+			*dst++ = ' ';
+			*dst++ = ' ';
+		}
+		dst++; /* space is there */
+		if (((i + 1) & DUMPSTR_GROUP_MASK) == 0)
+			dst++; /* space is there */
+	}
+
+	/* ASCII dump */
+	for (i = 0; i < DUMPSTR_WIDTH_BYTES; ++i) {
+		if (i < size) {
+			if (is_print(data[i]))
+				*dst++ = data[i];
+			else
+				*dst++ = '.';
+		} else {
+			*dst++ = ' ';
+		}
+	}
+
+	tprintf_string(" | %0*llx  %s |\n", offs_chars, offset, outbuf);
+}
+
+/*
+ * Print a line of a hex dump of `total_size' bytes: up to
+ * IO_DUMP_LINE_BYTES bytes of `data' that start at `offset' of the dump.
+ */
+void
+tprint_io_dump_line(const unsigned char *data, unsigned int size,
+		    unsigned long long offset, unsigned long long total_size)
+{
+	print_hex_dump_line(data, size, offset, total_size);
+}
+
+void
+tprint_io_dump_fetch_failed(unsigned long long size,
+			    unsigned long long fetch_size, int pid,
+			    unsigned long long addr, unsigned long long fetched)
+{
+	/*
+	 * Don't silently abort if something has been printed already.
+	 */
+	if (fetched)
+		tprintf_string(" | <Cannot fetch %llu byte%s from pid %d"
+			       " @%#llx>\n",
+			       fetch_size, fetch_size == 1 ? "" : "s",
+			       pid, addr);
+}
+
+void
+tprint_io_dump_end(void)
+{
+}
+
+void
+tprint_io_dump_iov_begin(void)
+{
+}
+
+void
+tprint_io_dump_iov_buffer(unsigned long long size, unsigned int index)
+{
+	/*
+	 * Include the buffer number to make it easy to match up the trace
+	 * with the source.
+	 */
+	tprintf_string(" * %llu bytes in buffer %u\n", size, index);
+}
+
+void
+tprint_io_dump_iov_end(void)
 {
 }

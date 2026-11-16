@@ -116,6 +116,22 @@ extern void tprint_event_end(void);
 extern void tprint_syscall_exit_line_end(void);
 extern void tprint_syscall_exit_event_end(void);
 
+extern void tprint_io_dump_begin(void);
+/* The number of bytes of data in a line of a hex dump. */
+enum { IO_DUMP_LINE_BYTES = 16 };
+extern void tprint_io_dump_line(const unsigned char *data, unsigned int size,
+				unsigned long long offset,
+				unsigned long long total_size);
+extern void tprint_io_dump_fetch_failed(unsigned long long size,
+					unsigned long long fetch_size, int pid,
+					unsigned long long addr,
+					unsigned long long fetched);
+extern void tprint_io_dump_end(void);
+extern void tprint_io_dump_iov_begin(void);
+extern void tprint_io_dump_iov_buffer(unsigned long long size,
+				      unsigned int index);
+extern void tprint_io_dump_iov_end(void);
+
 # define PRINT_VAL_D(val_)						\
 	do {								\
 		tprints_object_type("decimal");				\
