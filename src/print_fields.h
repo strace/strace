@@ -94,6 +94,7 @@ extern void tprint_negated_end(void);
 extern void tprint_char(unsigned char c);
 extern void tprint_null(void);
 extern void tprint_addr(unsigned long long addr);
+extern void tprint_sun_path_abstract(void);
 
 extern void tprint_sysret_begin(void);
 extern void tprints_sysret_next(const char *name);

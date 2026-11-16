@@ -68,6 +68,13 @@ tprints_object_field_string(const char *field, const char *s)
 	tprints_string(s);
 }
 
+static void
+tprints_object_field_bool(const char *field, bool val)
+{
+	(void) field;
+	(void) val;
+}
+
 void
 tprints_string_value(const char *str)
 {
@@ -608,6 +615,15 @@ void
 tprint_addr(unsigned long long addr)
 {
 	PRINT_VAL_ADDR(addr);
+}
+
+void
+tprint_sun_path_abstract(void)
+{
+	if (structured_output)
+		tprints_object_field_bool("abstract", true);
+	else
+		tprints_string("@");
 }
 
 /* Syscall return values. */
