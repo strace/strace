@@ -10,6 +10,7 @@
 #include "color.h"
 #include "hyperlink.h"
 #include "print_fields.h"
+#include "print_utils.h"
 
 /*
  * Group printers by purpose and keep begin/next/end families together.
@@ -509,6 +510,12 @@ tprints_xlat_dflt(const char *dflt)
 }
 
 /* Typed values. */
+
+void
+tprint_char(unsigned char c)
+{
+	print_char(c, SCF_QUOTES | SCF_ESC_WS);
+}
 
 void
 tprint_null(void)

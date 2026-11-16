@@ -87,6 +87,7 @@ extern void tprints_xlat_const(const char *str);
 extern void tprints_xlat_sym(const char *str);
 extern void tprints_xlat_dflt(const char *dflt);
 
+extern void tprint_char(unsigned char c);
 extern void tprint_null(void);
 
 extern void tprint_sysret_begin(void);
@@ -538,10 +539,10 @@ extern void tprint_sysret_end(void);
 		print_dirfd((tcp_), (where_).field_);			\
 	} while (0)
 
-# define PRINT_FIELD_CHAR(where_, field_, flags_)		\
+# define PRINT_FIELD_CHAR(where_, field_)				\
 	do {								\
 		tprints_field_name(#field_);				\
-		print_char((where_).field_, (flags_));			\
+		tprint_char((where_).field_);				\
 	} while (0)
 
 # define PRINT_FIELD_TGID(where_, field_, tcp_)				\
