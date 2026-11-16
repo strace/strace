@@ -621,7 +621,6 @@ tprint_sysret_interrupted(void)
 void
 tprint_sysret_end(void)
 {
-	tprint_color_seq(COLOR_RESET);
 }
 
 /* Syscall event tail. */
@@ -642,4 +641,5 @@ tprint_syscall_duration(long long sec, long nsec)
 void
 tprint_event_end(void)
 {
+	tprint_color_seq(COLOR_RESET);
 }
