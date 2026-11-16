@@ -37,8 +37,7 @@ fetch_lsm_ctx_header(struct tcb *const tcp, struct lsm_ctx *const ctx,
 		return true;
 
 	if (is_sequence) {
-		tprint_more_data_follows();
-		printaddr_comment(addr);
+		tprint_array_element_fetch_failed(addr);
 	} else {
 		printaddr(addr);
 	}

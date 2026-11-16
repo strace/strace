@@ -386,8 +386,7 @@ decode_search_arg_buf(struct tcb *tcp, kernel_ulong_t buf_addr, uint64_t buf_siz
 				break;
 			}
 			if (!tfetch_mem(tcp, addr, sizeof(sh), &sh)) {
-				tprint_more_data_follows();
-				printaddr_comment(addr);
+				tprint_array_element_fetch_failed(addr);
 				break;
 			}
 			print_btrfs_ioctl_search_header(&sh);

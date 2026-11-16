@@ -70,8 +70,7 @@ fetch_nlmsghdr(struct tcb *const tcp, struct nlmsghdr *const nlmsghdr,
 		return true;
 
 	if (in_array) {
-		tprint_more_data_follows();
-		printaddr_comment(addr);
+		tprint_array_element_fetch_failed(addr);
 	} else {
 		printaddr(addr);
 	}

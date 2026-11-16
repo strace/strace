@@ -32,8 +32,7 @@ fetch_nlattr(struct tcb *const tcp, struct nlattr *const nlattr,
 		return true;
 
 	if (in_array) {
-		tprint_more_data_follows();
-		printaddr_comment(addr);
+		tprint_array_element_fetch_failed(addr);
 	} else {
 		printaddr(addr);
 	}

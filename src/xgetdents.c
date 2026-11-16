@@ -42,8 +42,7 @@ decode_dents(struct tcb *const tcp, kernel_ulong_t addr, unsigned int len,
 		if (!tfetch_mem(tcp, addr, header_size, &dent)) {
 			if (!abbrev(tcp)) {
 				if (count) {
-					tprint_more_data_follows();
-					printaddr_comment(addr);
+					tprint_array_element_fetch_failed(addr);
 				} else {
 					printaddr(addr);
 				}
