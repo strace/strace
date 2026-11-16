@@ -44,6 +44,35 @@ tprint_object_end(void)
 {
 }
 
+void
+tprint_type_const(void)
+{
+}
+
+void
+tprints_object_field_begin(const char *field)
+{
+	(void) field;
+}
+
+void
+tprint_object_field_end(void)
+{
+}
+
+static void
+tprints_object_field_string(const char *field, const char *s)
+{
+	(void) field;
+	tprints_string(s);
+}
+
+void
+tprints_string_value(const char *str)
+{
+	tprints_string(str);
+}
+
 /* Aggregate framing. */
 
 void
@@ -449,6 +478,34 @@ tprints_xlat_const(const char *str)
 	tprint_color_seq(COLOR_CONST);
 	tprints_string(str);
 	tprint_color_seq(COLOR_ARGVAL);
+}
+
+void
+tprints_xlat_sym(const char *str)
+{
+	if (!str || !*str)
+		return;
+
+	if (structured_output)
+		tprints_object_field_string("sym", str);
+	else
+		tprints_comment(str);
+}
+
+/*
+ * sym_pattern carries the decoder's fallback verbatim, including any
+ * placeholder such as "???".  Without a fallback, only raw is emitted.
+ */
+void
+tprints_xlat_dflt(const char *dflt)
+{
+	if (!dflt || !*dflt)
+		return;
+
+	if (structured_output)
+		tprints_object_field_string("sym_pattern", dflt);
+	else
+		tprints_comment(dflt);
 }
 
 /* Typed values. */

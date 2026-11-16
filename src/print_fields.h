@@ -26,6 +26,10 @@ extern void tprintf_object_field_string(const char *field, const char *fmt, ...)
 	ATTRIBUTE_FORMAT((printf, 2, 3));
 extern void tprint_object_begin(void);
 extern void tprint_object_end(void);
+extern void tprint_type_const(void);
+extern void tprints_object_field_begin(const char *field);
+extern void tprint_object_field_end(void);
+extern void tprints_string_value(const char *str);
 
 extern void tprint_struct_begin(void);
 extern void tprint_struct_next(void);
@@ -80,6 +84,8 @@ extern void tprints_field_name(const char *name);
 
 /* Print a symbol already selected by the caller, regardless of xlat style. */
 extern void tprints_xlat_const(const char *str);
+extern void tprints_xlat_sym(const char *str);
+extern void tprints_xlat_dflt(const char *dflt);
 
 extern void tprint_null(void);
 
