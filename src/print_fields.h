@@ -39,6 +39,7 @@ extern void tprint_union_next(void);
 extern void tprint_union_end(void);
 extern void tprint_array_begin(void);
 extern void tprint_array_next(void);
+extern void tprint_array_element_next(void);
 extern void tprint_array_end(void);
 extern void tprint_array_element_fetch_failed(unsigned long long addr);
 extern void tprint_array_index_begin(void);

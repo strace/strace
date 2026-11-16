@@ -434,8 +434,10 @@ iov_decode_netlink(struct tcb *tcp, kernel_ulong_t addr, kernel_ulong_t size,
 
 		const bool has_more = (size > consumed);
 		const bool can_advance = addr && addr + consumed >= addr;
-		if (has_more && can_advance)
+		if (has_more && can_advance) {
 			tprint_array_begin();
+			tprint_object_begin();
+		}
 
 		printstr_ex(tcp, addr, consumed, QUOTE_FORCE_HEX);
 
@@ -445,12 +447,13 @@ iov_decode_netlink(struct tcb *tcp, kernel_ulong_t addr, kernel_ulong_t size,
 			ctx->pending_len = DECODE_NETLINK_FRAMING_UNKNOWN;
 			return;
 		}
-		tprint_array_next();
+		tprint_array_element_next();
 
 		addr += consumed;
 		size -= consumed;
 		ctx->pending_len = decode_netlink(tcp, ctx->fd, addr, size);
 
+		tprint_object_end();
 		tprint_array_end();
 		return;
 	}

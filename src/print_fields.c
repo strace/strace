@@ -153,6 +153,14 @@ tprint_array_next(void)
 }
 
 void
+tprint_array_element_next(void)
+{
+	tprint_object_end();
+	tprint_array_next();
+	tprint_object_begin();
+}
+
+void
 tprint_array_end(void)
 {
 	tprint_color_seq(COLOR_PUNCT);
