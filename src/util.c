@@ -1571,7 +1571,7 @@ printstr_ex(struct tcb *const tcp, const kernel_ulong_t addr,
 		--size;
 	}
 
-	tprints_object_type("string");
+	tprints_object_type(style & QUOTE_FORCE_HEX ? "bytes" : "string");
 
 	/* A quoting failure already printed `???' and needs no ellipsis. */
 	ellipsis = tprints_quoted_string(str, size, style, NULL) > 0
