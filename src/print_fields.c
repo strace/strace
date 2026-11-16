@@ -622,6 +622,19 @@ tprint_sysret_interrupted(void)
 }
 
 void
+tprint_sysret_errno(unsigned long u_error, const char *sym, const char *str)
+{
+	if (sym) {
+		tprints_sysret_next("error");
+		tprints_string(sym);
+		tprints_sysret_string("strerror", str);
+	} else {
+		tprints_sysret_next("strerror");
+		tprintf_string("(errno %lu)", u_error);
+	}
+}
+
+void
 tprint_sysret_end(void)
 {
 }
