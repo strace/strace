@@ -549,10 +549,22 @@ tprint_char(unsigned char c)
 	}
 }
 
+static void
+tprints_object_field_null(const char *field)
+{
+	(void) field;
+}
+
 void
 tprint_null(void)
 {
-	tprints_string("NULL");
+	if (structured_output) {
+		tprints_object_type("addr");
+		/* Use JSON null, not the string "NULL". */
+		tprints_object_field_null("raw");
+	} else {
+		tprints_string("NULL");
+	}
 }
 
 /* Syscall return values. */
