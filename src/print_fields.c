@@ -697,10 +697,23 @@ tprint_sysret_end(void)
 void
 tprint_syscall_duration(long long sec, long nsec)
 {
+	const int width = timescale_width(Tflag_scale);
+
+	if (structured_output) {
+		tprints_object_field_begin("duration");
+		tprint_object_begin();
+		tprints_object_type("duration");
+		tprintf_object_field_string("seconds", "%lld", sec);
+		tprintf_object_field_string("nanoseconds", "%ld", nsec);
+		tprintf_object_field_string("precision", "%d", width);
+		tprint_object_end();
+		tprint_object_field_end();
+		return;
+	}
+
 	tprints_sysret_next("time");
 	tprint_associated_info_begin();
 	PRINT_VAL_D(sec);
-	const int width = timescale_width(Tflag_scale);
 	if (width) {
 		tprintf_string(".%0*ld", width,
 			       nsec / (long) Tflag_scale);
