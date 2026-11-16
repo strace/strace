@@ -44,6 +44,10 @@ extern void tprint_array_element_fetch_failed(unsigned long long addr);
 extern void tprint_array_index_begin(void);
 extern void tprint_array_index_equal(void);
 extern void tprint_array_index_end(void);
+extern void tprint_list_begin(void);
+extern void tprint_list_element_begin(void);
+extern void tprint_list_element_end(void);
+extern void tprint_list_end(void);
 
 extern void tprints_syscall_name(const char *name);
 extern void tprints_arg_begin(const char *name);

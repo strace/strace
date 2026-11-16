@@ -203,6 +203,26 @@ tprint_array_index_end(void)
 	}
 }
 
+void
+tprint_list_begin(void)
+{
+}
+
+void
+tprint_list_element_begin(void)
+{
+}
+
+void
+tprint_list_element_end(void)
+{
+}
+
+void
+tprint_list_end(void)
+{
+}
+
 /* Syscall and function calls. */
 
 void
@@ -627,49 +647,80 @@ tprint_sun_path_abstract(void)
 }
 
 /*
- * Quote and print up to `size' bytes of `str' according to `style' and
- * `escape_chars'.  With QUOTE_0_TERMINATED, str[size] may also be read
- * to check for a terminating NUL.
+ * Print up to `size' bytes of `str': quoted according to `style' and
+ * `escape_chars' in traditional output, as an array of byte values in
+ * structured output, where QUOTE_0_TERMINATED and QUOTE_OMIT_TRAILING_0
+ * are the only `style' flags that have an effect.
+ * With QUOTE_0_TERMINATED, str[size] may also be read to check for
+ * a terminating NUL.
  *
  * The shared quote buffer grows as needed and is retained between calls.
  * If the size check or allocation fails, print `???' and return -1
- * without discarding the buffer.  Otherwise, return the result of
- * string_quote.  This function does not append a truncation marker.
+ * without discarding the buffer.  Otherwise, return 0 if the string ends
+ * with a NUL byte that is not printed, 1 otherwise.  This function does
+ * not append a truncation marker.
  */
 int
 tprints_quoted_string(const char *str, unsigned int size, unsigned int style,
 		      const char *escape_chars)
 {
-	static char *outstr;
-	static unsigned int outstr_size;
-	unsigned int alloc_size;
-	int rc;
+	int rc = 1;
 
-	alloc_size = 4 * size;
-	if (alloc_size / 4 != size) {
-		error_func_msg("requested %u bytes exceeds %u bytes limit",
-			       size, -1U / 4);
-		tprint_unavailable();
-		return -1;
-	}
-	alloc_size += 1 + (style & QUOTE_OMIT_LEADING_TRAILING_QUOTES ? 0 : 2) +
-		(style & QUOTE_EMIT_COMMENT ? 7 : 0);
+	if (structured_output) {
+		const unsigned char *bytes = (const unsigned char *) str;
+		unsigned int len = size;
 
-	if (alloc_size > outstr_size) {
-		char *buf = realloc(outstr, alloc_size);
+		if (style & QUOTE_0_TERMINATED) {
+			len = strnlen(str, size);
+			/* Like string_quote, look one byte ahead. */
+			rc = bytes[len] != '\0';
+		} else if ((style & QUOTE_OMIT_TRAILING_0) && size
+			   && bytes[size - 1] == '\0') {
+			--len;
+			rc = 0;
+		}
 
-		if (!buf) {
-			error_func_msg("memory exhausted when tried to allocate"
-				       " %u bytes", alloc_size);
+		tprints_object_field_begin("value");
+		tprint_list_begin();
+		for (unsigned int i = 0; i < len; ++i) {
+			tprint_list_element_begin();
+			tprintf_string("%u", bytes[i]);
+			tprint_list_element_end();
+		}
+		tprint_list_end();
+		tprint_object_field_end();
+	} else {
+		static char *outstr;
+		static unsigned int outstr_size;
+		unsigned int alloc_size = 4 * size;
+
+		if (alloc_size / 4 != size) {
+			error_func_msg("requested %u bytes exceeds %u bytes"
+				       " limit", size, -1U / 4);
 			tprint_unavailable();
 			return -1;
 		}
-		outstr = buf;
-		outstr_size = alloc_size;
-	}
+		alloc_size += 1 +
+			(style & QUOTE_OMIT_LEADING_TRAILING_QUOTES ? 0 : 2) +
+			(style & QUOTE_EMIT_COMMENT ? 7 : 0);
 
-	rc = string_quote(str, outstr, size, style, escape_chars);
-	tprints_string(outstr);
+		if (alloc_size > outstr_size) {
+			char *buf = realloc(outstr, alloc_size);
+
+			if (!buf) {
+				error_func_msg("memory exhausted when tried to"
+					       " allocate %u bytes",
+					       alloc_size);
+				tprint_unavailable();
+				return -1;
+			}
+			outstr = buf;
+			outstr_size = alloc_size;
+		}
+
+		rc = string_quote(str, outstr, size, style, escape_chars);
+		tprints_string(outstr);
+	}
 
 	return rc;
 }
