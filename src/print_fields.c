@@ -512,6 +512,17 @@ tprints_xlat_dflt(const char *dflt)
 /* Typed values. */
 
 void
+tprint_negated_begin(long long raw)
+{
+	tprints_string("-");
+}
+
+void
+tprint_negated_end(void)
+{
+}
+
+void
 tprint_char(unsigned char c)
 {
 	if (structured_output) {
