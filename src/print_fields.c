@@ -638,3 +638,8 @@ tprint_syscall_duration(long long sec, long nsec)
 	}
 	tprint_associated_info_end();
 }
+
+void
+tprint_event_end(void)
+{
+}
