@@ -162,22 +162,38 @@ tprint_array_element_fetch_failed(unsigned long long addr)
 void
 tprint_array_index_begin(void)
 {
-	tprint_color_seq(COLOR_PUNCT);
-	tprints_string("[");
-	tprint_color_seq(COLOR_ARGVAL);
+	if (structured_output) {
+		tprints_object_field_begin("index");
+		tprint_object_begin();
+	} else {
+		tprint_color_seq(COLOR_PUNCT);
+		tprints_string("[");
+		tprint_color_seq(COLOR_ARGVAL);
+	}
 }
 
 void
 tprint_array_index_equal(void)
 {
-	tprint_color_seq(COLOR_PUNCT);
-	tprints_string("]=");
-	tprint_color_seq(COLOR_ARGVAL);
+	if (structured_output) {
+		tprint_object_end();
+		tprint_object_field_end();
+		tprints_object_field_begin("value");
+		tprint_object_begin();
+	} else {
+		tprint_color_seq(COLOR_PUNCT);
+		tprints_string("]=");
+		tprint_color_seq(COLOR_ARGVAL);
+	}
 }
 
 void
 tprint_array_index_end(void)
 {
+	if (structured_output) {
+		tprint_object_end();
+		tprint_object_field_end();
+	}
 }
 
 /* Syscall and function calls. */
