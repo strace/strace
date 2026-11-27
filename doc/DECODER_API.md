@@ -370,6 +370,14 @@ int umovestr(struct tcb *tcp, kernel_ulong_t addr,
     /* Fetch null-terminated string (up to len bytes) */
 ```
 
+**Note:** Treat tracee-supplied pointers and lengths as untrusted.
+Syscall-entry decoders run before the kernel validates arguments, so
+guard address arithmetic against wrap-around (e.g. `addr + len < addr`)
+before advancing into tracee memory.
+If a `NULL` base address means there is no buffer, handle `NULL` before
+adding an offset.  Adding a positive offset to zero yields a nonzero
+address and passes the unsigned wrap-around check.
+
 ### Ignore-Syserror Variants
 
 For two-phase decoders, use these in `exiting()` when the syscall may
