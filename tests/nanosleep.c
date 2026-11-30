@@ -14,6 +14,7 @@
 #ifdef __NR_nanosleep
 
 # include <assert.h>
+# include <errno.h>
 # include <stdio.h>
 # include <stdint.h>
 # include <signal.h>
@@ -31,7 +32,9 @@ k_nanosleep(const void *const req, void *const rem)
 	const kernel_ulong_t arg1 = (uintptr_t) req;
 	const kernel_ulong_t arg2 = (uintptr_t) rem;
 	const long rc = syscall(__NR_nanosleep, arg1, arg2, bad, bad, bad, bad);
+	const int saved_errno = errno;
 	errstr = sprintrc(rc);
+	errno = saved_errno;
 	return rc;
 }
 
@@ -55,7 +58,10 @@ main(void)
 	};
 	const sigset_t set = {};
 	const struct sigaction act = { .sa_handler = handler };
-	const struct itimerval itv = { .it_value.tv_usec = 111111 };
+	const struct itimerval itv = {
+		.it_interval.tv_usec = 111111,
+		.it_value.tv_usec = 111111
+	};
 
 	if (k_nanosleep(&req.ts, NULL))
 		perror_msg_and_fail("nanosleep");
@@ -111,7 +117,25 @@ main(void)
 
 	req.ts.tv_sec = 0;
 	req.ts.tv_nsec = 999999999;
-	assert(k_nanosleep(&req.ts, &rem.ts) == -1);
+	/* The tracee may not run again until after the sleep expires. */
+	for (unsigned int attempt = 1; ; ++attempt) {
+		const long rc = k_nanosleep(&req.ts, &rem.ts);
+		if (rc == -1) {
+			if (errno != EINTR)
+				perror_msg_and_fail("nanosleep");
+			break;
+		}
+		if (rc != 0)
+			error_msg_and_fail("nanosleep returned %ld", rc);
+
+		printf("nanosleep({tv_sec=%lld, tv_nsec=%llu}, %p) = 0\n",
+		       (long long) req.ts.tv_sec,
+		       zero_extend_signed_to_ull(req.ts.tv_nsec), &rem.ts);
+
+		if (attempt >= 10)
+			error_msg_and_fail("nanosleep repeatedly completed"
+					   " without interruption");
+	}
 	printf("nanosleep({tv_sec=%lld, tv_nsec=%llu}"
 	       ", {tv_sec=%lld, tv_nsec=%llu})"
 	       " = ? ERESTART_RESTARTBLOCK (Interrupted by signal)\n",
@@ -119,7 +143,6 @@ main(void)
 	       zero_extend_signed_to_ull(req.ts.tv_nsec),
 	       (long long) rem.ts.tv_sec,
 	       zero_extend_signed_to_ull(rem.ts.tv_nsec));
-	puts("--- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---");
 
 	puts("+++ exited with 0 +++");
 	return 0;
