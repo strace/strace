@@ -17,6 +17,7 @@ shift
 trace_expr="$1"
 shift
 skip="${1-}"
+[ "$#" -eq 0 ] || shift
 
 case "$STRACE_NATIVE_ARCH" in
 x86_64)
@@ -36,8 +37,7 @@ esac
 cur_pers=$(print_current_personality_designator)
 
 pers_found=0
-set -- $supported_pers
-for i; do
+for i in $supported_pers; do
 	[ "x$pers" != "x$i" ] || pers_found=1
 done
 
@@ -49,4 +49,4 @@ done
 # so "$NAME.in", which is used by test_trace_expr, points to an empty file.
 [ "x$pers" = "x$cur_pers" ] || NAME=qualify_personality_empty
 
-test_trace_expr "$skip" -e trace="${trace_expr}@${pers}"
+test_trace_expr "$skip" -e trace="${trace_expr}@${pers}" "$@"
