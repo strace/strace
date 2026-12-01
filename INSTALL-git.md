@@ -23,6 +23,11 @@ On Fedora/RHEL:
 dnf install autoconf automake gawk
 ```
 
+On SLES/openSUSE:
+```bash
+zypper install autoconf automake gawk
+```
+
 ## Running bootstrap
 
 From the git repository root:

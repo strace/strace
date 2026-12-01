@@ -18,6 +18,9 @@ On Debian/Ubuntu, the minimal build requirements can be installed with:
 On Fedora/RHEL:
 	dnf install gcc make gawk
 
+On SLES/openSUSE:
+	zypper install gcc make gawk
+
 1. CONFIGURATION AND OPTIONAL FEATURES
 
 Configuration is done using GNU Autoconf-generated configure script.
@@ -86,18 +89,21 @@ Taking the aforementioned into account, there are the following requirements:
 Library requirements:
  - Debian/Ubuntu: libdw-dev or libunwind-dev, libiberty-dev
  - Fedora/RHEL: elfutils-devel or libunwind-devel, binutils-devel
+ - SLES/openSUSE: libdw-devel or libunwind-devel, binutils-devel
 
 1.2.3. SELinux context support (--secontext option)
 
 Library requirements:
  - Debian/Ubuntu: libselinux-dev
  - Fedora/RHEL: libselinux-devel
+ - SLES/openSUSE: libselinux-devel
 
 1.2.4. Bluetooth ioctl decoder
 
 Library requirements:
  - Debian/Ubuntu: libbluetooth-dev
  - Fedora/RHEL: bluez-libs-devel
+ - SLES/openSUSE: bluez-devel
 
 1.3. Architecture-specific features
 
