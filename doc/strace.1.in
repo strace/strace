@@ -454,14 +454,16 @@ attaches to all of its threads, not just the one with
 .IR thread_id " = " PID .
 .TP
 .B \-\-follow\-threads
-Traces threads (clone-created tasks) as they are created
-by currently traced processes as a result of the
-.BR clone (2)
-system call, but does not trace child processes
-created by
-.BR fork (2)
+Traces threads (tasks created with the
+.B CLONE_THREAD
+flag, which share a thread group) as they are created by currently
+traced processes, but does not trace child processes created by
+.BR fork (2),
+.BR vfork (2),
 or
-.BR vfork (2).
+.BR clone (2)
+without
+.BR CLONE_THREAD .
 Note that if process
 .I PID
 is multi-threaded, using

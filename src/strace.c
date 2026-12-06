@@ -1422,6 +1422,28 @@ proc_pid_tracer(int pid)
 	return tracer;
 }
 
+/* Returns the thread group ID (tgid) of a task, or -1 on error. */
+static int
+proc_pid_tgid(int pid)
+{
+	int proc_pid = get_proc_pid(pid);
+	if (!proc_pid)
+		return -1;
+
+	char path[sizeof("/proc/%d/status") + sizeof(int) * 3];
+	xsprintf(path, "/proc/%d/status", proc_pid);
+	FILE *fp = fopen_stream(path, "r");
+	if (!fp)
+		return -1;
+	char line[256];
+	int tgid = -1;
+	while (fgets(line, sizeof(line), fp))
+		if (sscanf(line, "Tgid: %d", &tgid) == 1)
+			break;
+	fclose(fp);
+	return tgid;
+}
+
 /* Returns true if strace holds CAP_SYS_PTRACE. */
 static bool
 has_cap_sys_ptrace(void)
@@ -3007,6 +3029,16 @@ init(int argc, char *argv[])
 		}
 	}
 
+	if (optF) {
+		if (followfork) {
+			error_msg("deprecated option -F ignored");
+		} else {
+			error_msg("option -F is deprecated, "
+				  "please use -f/--follow-forks instead");
+			followfork = true;
+		}
+	}
+
 	if (followfork && followthread) {
 		error_msg_and_die("--follow-forks and --follow-threads cannot"
 				  " be provided simultaneously");
@@ -3035,16 +3067,6 @@ init(int argc, char *argv[])
 			  " attached with -p");
 		if (argc == 0)
 			seccomp_filtering = false;
-	}
-
-	if (optF) {
-		if (followfork) {
-			error_msg("deprecated option -F ignored");
-		} else {
-			error_msg("option -F is deprecated, "
-				  "please use -f/--follow-forks instead");
-			followfork = true;
-		}
 	}
 
 	if (output_separately && cflag) {
@@ -3504,6 +3526,13 @@ maybe_allocate_tcb(const int pid, int status)
 		return NULL;
 	}
 	if (followfork || followthread) {
+		/* In --follow-threads mode, don't follow new processes. */
+		if (followthread && proc_pid_tgid(pid) == pid) {
+			ptrace(PTRACE_DETACH, pid, NULL, 0L);
+			debug_msg("detached non-thread pid %d"
+				  " in --follow-threads mode", pid);
+			return NULL;
+		}
 		/* We assume it's a fork/vfork/clone child */
 		struct tcb *tcp = alloctcb(pid);
 		after_successful_attach(tcp, post_attach_sigstop);

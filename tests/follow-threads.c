@@ -12,6 +12,7 @@
 #include <sys/wait.h>
 #include <sys/syscall.h>
 #include <pthread.h>
+#include <sched.h>
 
 static int
 logit_(const char *const str)
@@ -21,6 +22,7 @@ logit_(const char *const str)
 
 #define prefix "follow-threads."
 #define logit(arg) logit_(prefix arg)
+#define CLONE_STACK_SIZE (1 << 16)
 
 static void *thread_call(void *arg)
 {
@@ -28,6 +30,13 @@ static void *thread_call(void *arg)
 	*tid = syscall(SYS_gettid);
 	logit("thread");
 	return NULL;
+}
+
+static int
+clone_child(void *arg)
+{
+	logit("clone");
+	_exit(0);
 }
 
 int main(void)
@@ -45,6 +54,15 @@ int main(void)
 	}
 
 	logit("parent");
+
+	/* non-CLONE_THREAD clone: a process (CLONE event); must not be followed */
+	char *const clone_stack = tail_alloc(CLONE_STACK_SIZE);
+	const pid_t clone_pid = clone(clone_child,
+				      clone_stack + CLONE_STACK_SIZE, 0, NULL);
+	if (clone_pid < 0)
+		perror_msg_and_fail("clone");
+	if (waitpid(clone_pid, NULL, __WALL) != clone_pid)
+		perror_msg_and_fail("waitpid");
 
 	pthread_t thread;
 
