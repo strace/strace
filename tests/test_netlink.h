@@ -14,6 +14,56 @@
 #include <sys/socket.h>
 #include "netlink.h"
 
+#ifdef TEST_GENL_FAMILY_ID_CHECK
+# include <errno.h>
+# include <unistd.h>
+# include <linux/genetlink.h>
+
+static inline bool
+genl_family_id_is_unused(const int fd, const uint16_t id)
+{
+	const struct {
+		struct nlmsghdr nlh;
+		struct genlmsghdr genl;
+		struct nlattr nla;
+		uint16_t id;
+		uint16_t pad;
+	} req = {
+		.nlh = {
+			.nlmsg_len = sizeof(req),
+			.nlmsg_type = GENL_ID_CTRL,
+			.nlmsg_flags = NLM_F_REQUEST,
+		},
+		.genl = { .cmd = CTRL_CMD_GETFAMILY },
+		.nla = {
+			.nla_len = NLA_HDRLEN + sizeof(id),
+			.nla_type = CTRL_ATTR_FAMILY_ID,
+		},
+		.id = id,
+	};
+	struct {
+		struct nlmsghdr nlh;
+		struct nlmsgerr err;
+	} reply;
+
+	/* Keep the availability check outside the decoder's syscall filter. */
+	if (write(fd, &req, sizeof(req)) != sizeof(req))
+		perror_msg_and_fail("query Generic Netlink family %#x", id);
+
+	const ssize_t len = read(fd, &reply, sizeof(reply));
+	if (len < 0)
+		perror_msg_and_fail("read Generic Netlink reply for %#x", id);
+	if (len >= (ssize_t) NLMSG_HDRLEN
+	    && reply.nlh.nlmsg_type == GENL_ID_CTRL)
+		return false;
+	if (len >= (ssize_t) sizeof(reply) && reply.nlh.nlmsg_type == NLMSG_ERROR
+	    && reply.err.error == -ENOENT)
+		return true;
+
+	error_msg_and_fail("unexpected Generic Netlink reply for %#x", id);
+}
+#endif
+
 #ifndef TEST_NETLINK_MSG_FLAGS
 # define TEST_NETLINK_MSG_FLAGS MSG_DONTWAIT
 # define TEST_NETLINK_MSG_FLAGS_STR "MSG_DONTWAIT"
