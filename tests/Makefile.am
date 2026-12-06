@@ -90,6 +90,8 @@ libtests_a_SOURCES = \
 	tail_alloc.c \
 	test_netlink.h \
 	test_nlattr.h \
+	test_nlctrl.c \
+	test_nlctrl.h \
 	test_printpath.c \
 	test_printstrn.c \
 	test_ucopy.c \
@@ -310,6 +312,9 @@ check_PROGRAMS = $(PURE_EXECUTABLES) \
 	netlink_audit--pidns-translation \
 	netlink_inet_diag \
 	netlink_netlink_diag \
+	netlink_nlctrl-dyn \
+	netlink_nlctrl-no-dump \
+	netlink_nlctrl-reject \
 	netlink_nlctrl_recv_ops \
 	netlink_unix_diag \
 	nlattr_ifla_xdp-y \
@@ -644,6 +649,7 @@ DECODER_TESTS = \
 	net-yy-netlink.test \
 	net-yy-unix.test \
 	net.test \
+	netlink_nlctrl-no-dump.test \
 	netlink_sock_diag.test \
 	nsyscalls-d.test \
 	nsyscalls-nd.test \
@@ -810,6 +816,7 @@ check_SCRIPTS = \
 	init.sh \
 	ioctl-success.sh \
 	ipc.sh \
+	netlink_nlctrl-inject.sh \
 	prctl-success.sh \
 	prctl.sh \
 	print_scno_getcwd.sh \

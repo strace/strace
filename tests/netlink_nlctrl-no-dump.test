@@ -1,0 +1,32 @@
+#!/bin/sh
+#
+# Check that decoding controller-only traffic does not query the registry.
+#
+# Copyright (c) 2026 The strace developers.
+# All rights reserved.
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+. "${srcdir=.}/scno_tampering.sh"
+
+# Unlike STRACE, the inner tracer must be a single executable, not a command
+# with options or a wrapper prefix.
+inner=$(command -v -- "$STRACE_EXE") &&
+	[ -f "$inner" ] && [ -x "$inner" ] ||
+	skip_ "cannot resolve a single inner strace executable: $STRACE_EXE"
+
+run_prog ../netlink_netlink_diag
+
+# Trace only the inner strace: the fixture opens its own NETLINK_GENERIC socket.
+run_strace -qq -e trace=%network "$inner" \
+	-e trace=recvmsg --inject=recvmsg:retval=4096 -o inner.log \
+	"../$NAME" > "$EXP"
+match_diff inner.log "$EXP"
+
+[ -f "$LOG" ] && [ -r "$LOG" ] ||
+	fail_ "cannot read the outer tracer's $LOG"
+if grep -E 'socket\(AF_NETLINK, [^,]+, NETLINK_GENERIC\)' "$LOG"; then
+	fail_ "strace queried the Generic Netlink registry during nlctrl decoding"
+else
+	[ "$?" -eq 1 ] || fail_ "cannot search $LOG"
+fi
