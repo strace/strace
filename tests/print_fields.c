@@ -7,27 +7,28 @@
  */
 
 #include "print_fields.h"
+#include <stdio.h>
 
 void
 tprints_field_name(const char *name)
 {
-	STRACE_PRINTF("%s=", name);
+	printf("%s=", name);
 }
 
 void
 tprint_array_begin(void)
 {
-	STRACE_PRINTS("[");
+	fputs("[", stdout);
 }
 
 void
 tprint_array_next(void)
 {
-	STRACE_PRINTS(", ");
+	fputs(", ", stdout);
 }
 
 void
 tprint_array_end(void)
 {
-	STRACE_PRINTS("]");
+	fputs("]", stdout);
 }

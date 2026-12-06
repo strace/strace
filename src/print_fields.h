@@ -14,49 +14,17 @@
 # include <stdarg.h>
 # include <string.h>
 
+/*
+ * The inline printers below write to the trace output in strace and to
+ * stdout in the tests.  Keep these adapters private to this header.
+ */
 # ifdef IN_STRACE
-
-#  include "color.h"
-
 #  define STRACE_PRINTS(s_) tprints_string(s_)
-#  define STRACE_PRINT_COLOR_SEQ(kind_) tprint_color_seq(kind_)
-
-/*
- * The printf-like function to use in header files
- * shared between strace and its tests.
- */
-#  define STRACE_PRINTF tprintf_string
 #  define STRACE_PRINTV(fmt_, args_) tvprintf(fmt_, args_)
-
 # else /* !IN_STRACE */
-
 #  include <stdio.h>
-
 #  define STRACE_PRINTS(s_) fputs((s_), stdout)
-
-/*
- * The printf-like function to use in header files
- * shared between strace and its tests.
- */
-#  define STRACE_PRINTF printf
 #  define STRACE_PRINTV(fmt_, args_) vprintf(fmt_, args_)
-
-#  define COLOR_ARGNAME 0
-#  define COLOR_ARGVAL 0
-#  define COLOR_CALL 0
-#  define COLOR_COMMENT 0
-#  define COLOR_CONST 0
-#  define COLOR_ERROR 0
-#  define COLOR_PUNCT 0
-#  define COLOR_RETVAL 0
-#  define COLOR_SYSCALL 0
-
-#  define COLOR_RESET 0
-
-#  define STRACE_PRINT_COLOR_SEQ(kind_) do { } while (0)
-
-#  define color_is_enabled 0
-
 # endif /* !IN_STRACE */
 
 # define structured_output 0
@@ -132,6 +100,9 @@ extern void tprint_sysret_begin(void);
 extern void tprints_sysret_next(const char *name);
 extern void tprints_sysret_string(const char *name, const char *str);
 extern void tprint_sysret_end(void);
+
+/* Print a symbol already selected by the caller, regardless of xlat style. */
+extern void tprints_xlat_const(const char *str);
 
 static inline void
 tprint_array_index_end(void)
@@ -749,5 +720,8 @@ tprint_sysret_interrupted(void)
 			}						\
 		}							\
 	} while (0)
+
+# undef STRACE_PRINTS
+# undef STRACE_PRINTV
 
 #endif /* !STRACE_PRINT_FIELDS_H */

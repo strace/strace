@@ -13,6 +13,7 @@
  */
 
 #include "defs.h"
+#include "color.h"
 #include "filter_seccomp.h"
 #include "get_personality.h"
 #include "mmap_notify.h"
@@ -689,7 +690,8 @@ syscall_entering_trace(struct tcb *tcp, unsigned int *sig)
 	printleader(tcp);
 	tprints_arg_begin(tcp_sysent(tcp)->sys_name);
 	int res = raw(tcp) ? printargs(tcp) : tcp_sysent(tcp)->sys_func(tcp);
-	STRACE_PRINT_COLOR_SEQ(COLOR_RESET);
+	/* The line may be incomplete, but its color must not leak. */
+	tprint_color_seq(COLOR_RESET);
 	fflush(tcp->outf);
 	return res;
 }

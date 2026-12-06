@@ -10,7 +10,6 @@
  */
 
 #include "defs.h"
-#include "color.h"
 #include "xstring.h"
 #include <stdarg.h>
 
@@ -49,17 +48,6 @@ static void
 print_xlat_val(uint64_t val, enum xlat_style style)
 {
 	tprints_string(sprint_xlat_val(val, style));
-}
-
-static void
-tprints_xlat_const(const char *str)
-{
-	if (!str || !*str)
-		return;
-
-	tprint_color_seq(COLOR_CONST);
-	tprints_string(str);
-	tprint_color_seq(COLOR_ARGVAL);
 }
 
 static int

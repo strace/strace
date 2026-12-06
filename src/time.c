@@ -267,11 +267,9 @@ printcpuclockname(int clockid)
 	clockid = clockid & CPUCLOCK_CLOCK_MASK;
 	const char *const str = xlookup(cpuclocknames, clockid);
 
-	if (str) {
-		STRACE_PRINT_COLOR_SEQ(COLOR_CONST);
-		STRACE_PRINTS(str);
-		STRACE_PRINT_COLOR_SEQ(COLOR_ARGVAL);
-	} else
+	if (str)
+		tprints_xlat_const(str);
+	else
 		PRINT_VAL_X(clockid);
 }
 
