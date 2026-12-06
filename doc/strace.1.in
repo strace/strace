@@ -145,6 +145,17 @@ sigsuspend([] <unfinished ...>
 --- SIGINT {si_signo=SIGINT, si_code=SI_USER, si_pid=...} ---
 +++ killed by SIGINT +++
 .CE
+.LP
+A blocked signal consumed through a
+.BR signalfd (2)
+file descriptor is not delivered to a signal handler.
+Consequently, it does not produce a signal-delivery line;
+strace records the system calls used to wait for and read the descriptor,
+such as
+.BR epoll_wait (2)
+and
+.BR read (2),
+instead.
 If a system call is being executed while another is called from a different
 thread or process,
 .B strace
