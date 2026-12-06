@@ -29,8 +29,20 @@ jobs:
               git config --global --add safe.directory /src
 
               ./bootstrap
-              LDFLAGS="-static" ./configure --disable-stacktrace --enable-mpers=no
+
+              CFLAGS="-O2 -s -fno-pie -fno-strict-aliasing" \
+              CPPFLAGS="-D_FORTIFY_SOURCE=0" \
+              LDFLAGS="-static -s -no-pie -Wl,--build-id=none" \
+              ./configure \
+                --disable-stacktrace \
+                --enable-mpers=no \
+                --disable-dependency-tracking \
+                --disable-silent-rules \
+                --enable-install-tests=no
+
               make -j"$(nproc)"
+
+              strip -s src/strace
 
               mkdir -p dist
               cp src/strace dist/strace-x86_64-alpine-musl
@@ -38,8 +50,15 @@ jobs:
               binary=dist/strace-x86_64-alpine-musl
               readelf -h "$binary" | grep -q "Class:.*ELF64"
               readelf -h "$binary" | grep -q "Machine:.*X86-64"
+              readelf -h "$binary" | grep -q "Type:.*EXEC"
+
               if readelf -lW "$binary" | grep -q INTERP; then
                 echo "Expected a static binary, but found an ELF interpreter" >&2
+                exit 1
+              fi
+
+              if readelf -n "$binary" | grep -q "Build ID"; then
+                echo "Expected no build ID, but found one" >&2
                 exit 1
               fi
 
