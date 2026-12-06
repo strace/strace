@@ -139,7 +139,7 @@ symbol and error string appended.
 .CW
 open("/foo/bar", O_RDONLY) = \-1 ENOENT (No such file or directory)
 .CE
-Signals are printed as a signal symbol and a decoded
+Signal deliveries are printed as a signal symbol and a decoded
 .I siginfo
 structure.
 An excerpt from tracing and interrupting the command "sleep 666" is:
