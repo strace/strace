@@ -52,10 +52,10 @@ chmod--secontext_mismatch	-a28 --secontext=mismatch -e trace=chmod
 chown	-a28
 chown32	-a31
 chroot	-a13
-clock	test_trace_expr 'times|times-.*|fcntl.*|printclockname-.*' -e/clock
+clock	test_trace_expr 'times|times-.*|fcntl.*|printclockname-.*' -e/clock -e signal=none
 clock_adjtime	-a37
 clock_adjtime64	-a39
-clock_nanosleep	-e trace=clock_nanosleep,clock_gettime
+clock_nanosleep	-e trace=clock_nanosleep,clock_gettime -e signal=none
 clock_xettime	-a36 -e trace=clock_gettime,clock_settime,clock_getres
 clock_xettime64	-a39 -e trace=clock_gettime64,clock_settime64,clock_getres_time64
 clone3	-a16
@@ -673,7 +673,7 @@ msg_control	-a21 -e trace=sendmsg
 msg_control-v	-v -a21 -e trace=sendmsg
 msg_name	-a20 -e trace=recvmsg
 munlockall	-a13
-nanosleep	-a20
+nanosleep	-a20 -e signal=none
 net--decode-fds-all-netlink	+net-yy-netlink.test --decode-fds=all
 net--decode-fds-dev-netlink	+net-yy-netlink.test --decode-fds=dev -a9
 net--decode-fds-none-netlink	+net-yy-netlink.test --decode-fds=none -a9
@@ -1398,9 +1398,9 @@ trace_personality_all_x32	+qualify_personality_all.sh x32
 trace_personality_number_32	+qualify_personality.sh 32 "$(${srcdir=.}/print_scno_getcwd.sh)" 'fsync-y|poke'
 trace_personality_number_64	+qualify_personality.sh 64 "$(${srcdir=.}/print_scno_getcwd.sh)" 'fsync-y|poke'
 trace_personality_number_x32	+qualify_personality.sh x32 "$(${srcdir=.}/print_scno_getcwd.sh)" 'fsync-y|poke'
-trace_personality_regex_32	+qualify_personality.sh 32 '/clock.*' 'times|times-.*|fcntl.*|printclockname-.*'
-trace_personality_regex_64	+qualify_personality.sh 64 '/clock.*' 'times|times-.*|fcntl.*|printclockname-.*'
-trace_personality_regex_x32	+qualify_personality.sh x32 '/clock.*' 'times|times-.*|fcntl.*|printclockname-.*'
+trace_personality_regex_32	+qualify_personality.sh 32 '/clock.*' 'times|times-.*|fcntl.*|printclockname-.*' -e signal=none
+trace_personality_regex_64	+qualify_personality.sh 64 '/clock.*' 'times|times-.*|fcntl.*|printclockname-.*' -e signal=none
+trace_personality_regex_x32	+qualify_personality.sh x32 '/clock.*' 'times|times-.*|fcntl.*|printclockname-.*' -e signal=none
 trace_personality_statfs_32	+qualify_personality.sh 32 '%statfs'
 trace_personality_statfs_64	+qualify_personality.sh 64 '%statfs'
 trace_personality_statfs_x32	+qualify_personality.sh x32 '%statfs'

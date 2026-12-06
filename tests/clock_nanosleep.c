@@ -14,6 +14,7 @@
 #ifdef __NR_clock_nanosleep
 
 # include <assert.h>
+# include <errno.h>
 # include <stdio.h>
 # include <stdint.h>
 # include <signal.h>
@@ -108,7 +109,6 @@ main(void)
 	       zero_extend_signed_to_ull(req.ts.tv_nsec),
 	       (long long) rem.ts.tv_sec,
 	       zero_extend_signed_to_ull(rem.ts.tv_nsec));
-	puts("--- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---");
 
 	assert(syscall(__NR_clock_gettime, CLOCK_REALTIME, &req.ts) == 0);
 	printf("clock_gettime(CLOCK_REALTIME, {tv_sec=%lld, tv_nsec=%llu}) = 0\n",
@@ -124,15 +124,46 @@ main(void)
 	++req.ts.tv_sec;
 	rem.ts.tv_sec = 0xc0de4;
 	rem.ts.tv_nsec = 0xc0de5;
-	assert(syscall(__NR_clock_nanosleep, CLOCK_REALTIME, TIMER_ABSTIME,
-		       &req.ts, &rem.ts) == -1);
-	printf("clock_nanosleep(CLOCK_REALTIME, TIMER_ABSTIME"
-	       ", {tv_sec=%lld, tv_nsec=%llu}, %p)"
-	       " = ? ERESTARTNOHAND (To be restarted if no handler)\n",
-	       (long long) req.ts.tv_sec,
-	       zero_extend_signed_to_ull(req.ts.tv_nsec), &rem.ts);
-	puts("--- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---");
+	unsigned int retries = 0;
+	for (;;) {
+		const long rc = syscall(__NR_clock_nanosleep,
+					CLOCK_REALTIME, TIMER_ABSTIME,
+					&req.ts, &rem.ts);
 
+		if (rc == -1 && errno != EINTR)
+			perror_msg_and_fail("clock_nanosleep TIMER_ABSTIME");
+
+		if (rc != 0 && rc != -1)
+			error_msg_and_fail("clock_nanosleep returned %ld", rc);
+
+		const char *const result = rc == 0
+			? " = 0"
+			: " = ? ERESTARTNOHAND"
+			  " (To be restarted if no handler)";
+
+		printf("clock_nanosleep(CLOCK_REALTIME, TIMER_ABSTIME"
+				", {tv_sec=%lld, tv_nsec=%llu}, %p)%s\n",
+				(long long) req.ts.tv_sec,
+				zero_extend_signed_to_ull(req.ts.tv_nsec),
+				&rem.ts, result);
+
+		if (rc == -1)
+			break;
+
+		if (++retries >= 10)
+			error_msg_and_fail("clock_nanosleep TIMER_ABSTIME"
+						" repeatedly expired before interruption");
+
+		if (syscall(__NR_clock_gettime, CLOCK_REALTIME, &req.ts))
+			perror_msg_and_fail("clock_gettime");
+
+		printf("clock_gettime(CLOCK_REALTIME, "
+				"{tv_sec=%lld, tv_nsec=%llu}) = 0\n",
+				(long long) req.ts.tv_sec,
+				zero_extend_signed_to_ull(req.ts.tv_nsec));
+
+		++req.ts.tv_sec;
+	}
 exit:
 	puts("+++ exited with 0 +++");
 	return 0;

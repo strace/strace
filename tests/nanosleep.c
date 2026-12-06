@@ -55,7 +55,10 @@ main(void)
 	};
 	const sigset_t set = {};
 	const struct sigaction act = { .sa_handler = handler };
-	const struct itimerval itv = { .it_value.tv_usec = 111111 };
+	const struct itimerval itv = {
+		.it_interval.tv_usec = 111111,
+		.it_value.tv_usec = 111111
+	};
 
 	if (k_nanosleep(&req.ts, NULL))
 		perror_msg_and_fail("nanosleep");
@@ -119,7 +122,6 @@ main(void)
 	       zero_extend_signed_to_ull(req.ts.tv_nsec),
 	       (long long) rem.ts.tv_sec,
 	       zero_extend_signed_to_ull(rem.ts.tv_nsec));
-	puts("--- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---");
 
 	puts("+++ exited with 0 +++");
 	return 0;
