@@ -1,0 +1,57 @@
+name: Build static strace for Alpine
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build in Alpine musl container
+        run: |
+          docker run --rm --platform linux/amd64 \
+            -v "$GITHUB_WORKSPACE:/src" \
+            -w /src \
+            alpine:3.22 \
+            sh -euxc '
+              apk add --no-cache \
+                autoconf automake binutils build-base coreutils gawk git linux-headers
+
+              git config --global --add safe.directory /src
+
+              ./bootstrap
+              LDFLAGS="-static" ./configure --disable-stacktrace
+              make -j"$(nproc)"
+
+              mkdir -p dist
+              cp src/strace dist/strace-x86_64-alpine-musl
+
+              binary=dist/strace-x86_64-alpine-musl
+              readelf -h "$binary" | grep -q "Class:.*ELF64"
+              readelf -h "$binary" | grep -q "Machine:.*X86-64"
+              if readelf -lW "$binary" | grep -q INTERP; then
+                echo "Expected a static binary, but found an ELF interpreter" >&2
+                exit 1
+              fi
+
+              sha256sum "$binary" > "$binary.sha256"
+            '
+
+      - name: Upload binary and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: strace-x86_64-alpine-musl
+          path: |
+            dist/strace-x86_64-alpine-musl
+            dist/strace-x86_64-alpine-musl.sha256
+          if-no-files-found: error
+          retention-days: 30
