@@ -11,6 +11,12 @@
 #include "hyperlink.h"
 #include "print_fields.h"
 
+/*
+ * Group printers by purpose and keep begin/next/end families together.
+ * When adding or moving a non-static printer, update its declaration
+ * in print_fields.h to match this order.
+ */
+
 void
 tprints_object_type(const char *type)
 {
@@ -37,6 +43,8 @@ void
 tprint_object_end(void)
 {
 }
+
+/* Aggregate framing. */
 
 void
 tprint_struct_begin(void)
@@ -134,6 +142,8 @@ void
 tprint_array_index_end(void)
 {
 }
+
+/* Syscall and function calls. */
 
 void
 tprints_syscall_name(const char *name)
@@ -242,6 +252,8 @@ tprint_fn_end(void)
 	tprints_string(")");
 	tprint_color_seq(COLOR_RESET);
 }
+
+/* Text delimiters and markers. */
 
 void
 tprint_bitset_begin(void)
@@ -426,6 +438,8 @@ tprints_field_name(const char *name)
 	tprint_object_begin();
 }
 
+/* Symbolic constants. */
+
 void
 tprints_xlat_const(const char *str)
 {
@@ -437,11 +451,15 @@ tprints_xlat_const(const char *str)
 	tprint_color_seq(COLOR_ARGVAL);
 }
 
+/* Typed values. */
+
 void
 tprint_null(void)
 {
 	tprints_string("NULL");
 }
+
+/* Syscall return values. */
 
 void
 tprint_sysret_begin(void)

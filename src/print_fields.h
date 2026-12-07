@@ -15,6 +15,12 @@
 
 # define structured_output 0
 
+/*
+ * Keep these declarations in the same order as the non-static
+ * definitions in print_fields.c.  When adding a printer, place it
+ * in the appropriate group there first.
+ */
+
 extern void tprints_object_type(const char *type);
 extern void tprintf_object_field_string(const char *field, const char *fmt, ...)
 	ATTRIBUTE_FORMAT((printf, 2, 3));
