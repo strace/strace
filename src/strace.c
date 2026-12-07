@@ -93,20 +93,17 @@ static const struct xlat_data hyperlink_mode_str[] = {
 unsigned int xflag;
 bool debug_flag;
 bool Tflag;
-int Tflag_scale = 1000;
-int Tflag_width = 6;
+enum timescale Tflag_scale = TIMESCALE_US;
 bool iflag;
 bool Nflag;
 bool count_wallclock;
 bool tracing_fds;
 long long syscall_limit = -1;
 static bool nflag;
-static int tflag_scale = 1000000000;
-static unsigned tflag_width = 0;
+static enum timescale tflag_scale = TIMESCALE_S;
 static const char *tflag_format = NULL;
 static bool rflag;
-static int rflag_scale = 1000;
-static int rflag_width = 6;
+static enum timescale rflag_scale = TIMESCALE_US;
 static bool print_pid_pfx;
 
 static unsigned int version_verbosity;
@@ -929,9 +926,10 @@ printleader(struct tcb *tcp)
 			strftime(str, sizeof(str), tflag_format, tm);
 		else
 			xsprintf(str, "%lld", (long long) local);
-		if (tflag_width)
-			tprintf_string("%s.%0*ld ", str, tflag_width,
-				       (long) ts.tv_nsec / tflag_scale);
+		const int width = timescale_width(tflag_scale);
+		if (width)
+			tprintf_string("%s.%0*ld ", str, width,
+				       (long) ts.tv_nsec / (long) tflag_scale);
 		else
 			tprintf_string("%s ", str);
 	}
@@ -950,9 +948,10 @@ printleader(struct tcb *tcp)
 
 		tprintf_string("%s%6ld",
 			       tflag_format ? "(+" : "", (long) dts.tv_sec);
-		if (rflag_width) {
-			tprintf_string(".%0*ld", rflag_width,
-				       (long) dts.tv_nsec / rflag_scale);
+		const int width = timescale_width(rflag_scale);
+		if (width) {
+			tprintf_string(".%0*ld", width,
+				       (long) dts.tv_nsec / (long) rflag_scale);
 		}
 		tprints_string(tflag_format ? ") " : " ");
 	}
@@ -2086,8 +2085,7 @@ parse_ts_arg(const char *in_arg)
 		FK_TIME,
 		FK_UNIX,
 	} format_kind = FK_UNSET;
-	int precision_width;
-	int precision_scale = 0;
+	enum timescale precision_scale = TIMESCALE_INVALID;
 	char *arg = xstrdup(in_arg);
 	char *saveptr = NULL;
 
@@ -2119,10 +2117,8 @@ parse_ts_arg(const char *in_arg)
 		}
 
 		if (token_type & TOKEN_SCALE) {
-			precision_scale =
-				str2timescale_optarg(token, &precision_width);
-
-			if (precision_scale > 0)
+			precision_scale = str2timescale_optarg(token);
+			if (precision_scale != TIMESCALE_INVALID)
 				continue;
 		}
 
@@ -2146,10 +2142,8 @@ parse_ts_arg(const char *in_arg)
 		break;
 	}
 
-	if (precision_scale > 0) {
+	if (precision_scale != TIMESCALE_INVALID)
 		tflag_scale = precision_scale;
-		tflag_width = precision_width;
-	}
 
 	free(arg);
 	return 0;
@@ -2722,12 +2716,10 @@ init(int argc, char *argv[])
 			qflag_short++;
 			break;
 		case 'r':
-			rflag = 1;
-			rflag_width = 6;
-			rflag_scale = str2timescale_optarg(optarg,
-							   &rflag_width);
-			if (rflag_scale < 0)
+			rflag_scale = str2timescale_optarg(optarg);
+			if (rflag_scale == TIMESCALE_INVALID)
 				error_opt_arg(c, lopt, optarg);
+			rflag = 1;
 			break;
 		case 's':
 			i = string_to_uint(optarg);
@@ -2748,12 +2740,10 @@ init(int argc, char *argv[])
 				error_opt_arg(c, lopt, optarg);
 			break;
 		case 'T':
-			Tflag = 1;
-			Tflag_width = 6;
-			Tflag_scale = str2timescale_optarg(optarg,
-							   &Tflag_width);
-			if (Tflag_scale < 0)
+			Tflag_scale = str2timescale_optarg(optarg);
+			if (Tflag_scale == TIMESCALE_INVALID)
 				error_opt_arg(c, lopt, optarg);
+			Tflag = 1;
 			break;
 		case 'u':
 			username = optarg;

@@ -9,9 +9,10 @@
 
 . "${srcdir=.}/init.sh"
 
-r_opt="${1:--r}"
+[ "$#" -gt 0 ] || set -- -r
+for r_opt; do :; done  # The last option determines the precision.
 
 run_prog ../sleep-timing 0 "$TIMING_FILE"
-run_strace "${r_opt}" -echdir ../sleep-timing 1 "$TIMING_FILE"
-match_grep
+run_strace "$@" -echdir ../sleep-timing 1 "$TIMING_FILE"
+match_grep "$LOG" "$srcdir/${NAME%-reset}.expected"
 check_strace_relative_exit_time "${r_opt}"

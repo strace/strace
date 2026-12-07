@@ -700,9 +700,10 @@ tprint_syscall_duration(long long sec, long nsec)
 	tprints_sysret_next("time");
 	tprint_associated_info_begin();
 	PRINT_VAL_D(sec);
-	if (Tflag_width) {
-		tprintf_string(".%0*ld", Tflag_width,
-			       nsec / Tflag_scale);
+	const int width = timescale_width(Tflag_scale);
+	if (width) {
+		tprintf_string(".%0*ld", width,
+			       nsec / (long) Tflag_scale);
 	}
 	tprint_associated_info_end();
 }

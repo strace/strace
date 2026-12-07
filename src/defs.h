@@ -527,9 +527,34 @@ typedef enum {
 	CFLAG_BOTH
 } cflag_t;
 extern cflag_t cflag;
+
+/* Nanoseconds per unit. */
+enum timescale {
+	TIMESCALE_INVALID = 0,
+	TIMESCALE_S = 1000000000,
+	TIMESCALE_MS = 1000000,
+	TIMESCALE_US = 1000,
+	TIMESCALE_NS = 1,
+};
+
+/* Number of fractional digits for a valid time scale. */
+static inline int
+timescale_width(enum timescale scale)
+{
+	switch (scale) {
+	case TIMESCALE_MS:
+		return 3;
+	case TIMESCALE_US:
+		return 6;
+	case TIMESCALE_NS:
+		return 9;
+	default:
+		return 0;
+	}
+}
+
 extern bool Tflag;
-extern int Tflag_scale;
-extern int Tflag_width;
+extern enum timescale Tflag_scale;
 extern bool iflag;
 extern bool Nflag;
 extern bool count_wallclock;
@@ -1620,23 +1645,16 @@ extern uint64_t find_arg_val_(const char *arg, const struct xlat_data *strs,
 	find_arg_val_((arg_), (strs_), ARRAY_SIZE(strs_), (dflt_), (not_found_))
 
 /**
- * A find_arg_val wrapper for parsing time scale names.
- *
- * @param arg        String to parse
- * @param empty_dflt Default scale for the empty arg.
- * @param null_dflt  Default scale for the NULL arg.
- * @param width      Width of the field required to print the second part
- *                   with the specified precision.
- * @return           Time scale (amount of nanoseconds) if found,
- *                   empty_dflt if arg is empty, null_dflt if arg is NULL,
- *                   -1 if arg doesn't match any known time scale.
+ * Parse a time scale from an option argument.  NULL defaults to
+ * microseconds.  An empty or unrecognized argument returns TIMESCALE_INVALID.
  */
-extern int str2timescale_ex(const char *arg, int empty_dflt, int null_dflt,
-			    int *width);
-/** str2timescale_ex wrapper for handling a separate argument. */
-# define str2timescale_optarg(arg_, w_) str2timescale_ex((arg_), -1, 1000, (w_))
-/** str2timescale_ex wrapper for handling a suffix in existing argument. */
-# define str2timescale_sfx(arg_, w_) str2timescale_ex((arg_), 1000, -1, (w_))
+extern enum timescale str2timescale_optarg(const char *arg);
+
+/**
+ * Parse a time scale from a duration suffix.  An empty string defaults
+ * to microseconds.  NULL or an unrecognized suffix returns TIMESCALE_INVALID.
+ */
+extern enum timescale str2timescale_sfx(const char *arg);
 
 extern int ts_nz(const struct timespec *);
 extern int ts_cmp(const struct timespec *, const struct timespec *);

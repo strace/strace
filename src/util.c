@@ -58,28 +58,40 @@ find_arg_val_(const char *arg, const struct xlat_data *strs, size_t strs_size,
 	return  res ? res->val : not_found;
 }
 
-int
-str2timescale_ex(const char *arg, int empty_dflt, int null_dflt,
-		 int *width)
+static enum timescale
+parse_timescale_unit(const char *arg)
 {
-	static const struct xlat_data units[] = {
-		{ 1000000000U | (0ULL << 32), "s" },
-		{ 1000000U    | (3ULL << 32), "ms" },
-		{ 1000U       | (6ULL << 32), "us" },
-		{ 1U          | (9ULL << 32), "ns" },
+	static const struct {
+		const char *name;
+		enum timescale scale;
+	} units[] = {
+		{ .name = "s",  .scale = TIMESCALE_S },
+		{ .name = "ms", .scale = TIMESCALE_MS },
+		{ .name = "us", .scale = TIMESCALE_US },
+		{ .name = "ns", .scale = TIMESCALE_NS },
 	};
 
-	if (!arg)
-		return null_dflt;
-	if (!arg[0])
-		return empty_dflt;
+	if (!arg || !*arg)
+		return TIMESCALE_INVALID;
 
-	uint64_t res = find_arg_val(arg, units, null_dflt, -1ULL);
+	for (size_t i = 0; i < ARRAY_SIZE(units); ++i) {
+		if (!strcasecmp(arg, units[i].name))
+			return units[i].scale;
+	}
 
-	if (width && res != -1ULL)
-		*width = res >> 32;
+	return TIMESCALE_INVALID;
+}
 
-	return res & 0xffffffff;
+enum timescale
+str2timescale_optarg(const char *arg)
+{
+	return arg ? parse_timescale_unit(arg) : TIMESCALE_US;
+}
+
+enum timescale
+str2timescale_sfx(const char *arg)
+{
+	return arg && !*arg ? TIMESCALE_US : parse_timescale_unit(arg);
 }
 
 int
@@ -178,8 +190,8 @@ parse_ts(const char *s, struct timespec *t)
 			return -1;
 	}
 
-	int scale = str2timescale_sfx(endptr, NULL);
-	if (scale <= 0)
+	enum timescale scale = str2timescale_sfx(endptr);
+	if (scale == TIMESCALE_INVALID)
 		return -1;
 
 	if (float_len > int_len) {
