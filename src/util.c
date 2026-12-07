@@ -1399,11 +1399,6 @@ string_quote(const char *instr, char *outstr, const unsigned int size,
 	return 0;
 }
 
-#ifndef ALLOCA_CUTOFF
-# define ALLOCA_CUTOFF	4032
-#endif
-#define use_alloca(n) ((n) <= ALLOCA_CUTOFF)
-
 /*
  * Quote and print up to `size' bytes of `str' according to `style' and
  * `escape_chars'.
@@ -1421,46 +1416,20 @@ int
 print_quoted_string_ex(const char *str, unsigned int size,
 		       const unsigned int style, const char *escape_chars)
 {
-	char *buf;
-	char *outstr;
-	unsigned int alloc_size;
 	int rc;
 
 	if (size && style & QUOTE_0_TERMINATED)
 		--size;
 
-	alloc_size = 4 * size;
-	if (alloc_size / 4 != size) {
-		error_func_msg("requested %u bytes exceeds %u bytes limit",
-			       size, -1U / 4);
-		tprint_unavailable();
-		return -1;
-	}
-	alloc_size += 1 + (style & QUOTE_OMIT_LEADING_TRAILING_QUOTES ? 0 : 2) +
-		(style & QUOTE_EMIT_COMMENT ? 7 : 0);
-
-	if (use_alloca(alloc_size)) {
-		outstr = alloca(alloc_size);
-		buf = NULL;
-	} else {
-		outstr = buf = malloc(alloc_size);
-		if (!buf) {
-			error_func_msg("memory exhausted when tried to allocate"
-				       " %u bytes", alloc_size);
-			tprint_unavailable();
-			return -1;
-		}
-	}
-
-	rc = string_quote(str, outstr, size, style, escape_chars);
-	tprints_string(outstr);
+	rc = tprints_quoted_string(str, size, style, escape_chars);
+	if (rc < 0)
+		return rc;
 
 	if (((style & (QUOTE_0_TERMINATED | QUOTE_EXPECT_TRAILING_0))
 	     == (QUOTE_0_TERMINATED | QUOTE_EXPECT_TRAILING_0)) && rc) {
 		tprint_more_data_follows();
 	}
 
-	free(buf);
 	return rc;
 }
 

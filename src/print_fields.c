@@ -626,6 +626,59 @@ tprint_sun_path_abstract(void)
 		tprints_string("@");
 }
 
+#ifndef ALLOCA_CUTOFF
+# define ALLOCA_CUTOFF	4032
+#endif
+#define use_alloca(n) ((n) <= ALLOCA_CUTOFF)
+
+/*
+ * Quote and print up to `size' bytes of `str' according to `style' and
+ * `escape_chars'.  With QUOTE_0_TERMINATED, str[size] may also be read
+ * to check for a terminating NUL.
+ *
+ * If the size check or allocation fails, print `???' and return -1.
+ * Otherwise, return the result of string_quote.  This function does not
+ * append a truncation marker.
+ */
+int
+tprints_quoted_string(const char *str, unsigned int size, unsigned int style,
+		      const char *escape_chars)
+{
+	char *buf;
+	char *outstr;
+	unsigned int alloc_size;
+	int rc;
+
+	alloc_size = 4 * size;
+	if (alloc_size / 4 != size) {
+		error_func_msg("requested %u bytes exceeds %u bytes limit",
+			       size, -1U / 4);
+		tprint_unavailable();
+		return -1;
+	}
+	alloc_size += 1 + (style & QUOTE_OMIT_LEADING_TRAILING_QUOTES ? 0 : 2) +
+		(style & QUOTE_EMIT_COMMENT ? 7 : 0);
+
+	if (use_alloca(alloc_size)) {
+		outstr = alloca(alloc_size);
+		buf = NULL;
+	} else {
+		outstr = buf = malloc(alloc_size);
+		if (!buf) {
+			error_func_msg("memory exhausted when tried to allocate"
+				       " %u bytes", alloc_size);
+			tprint_unavailable();
+			return -1;
+		}
+	}
+
+	rc = string_quote(str, outstr, size, style, escape_chars);
+	tprints_string(outstr);
+
+	free(buf);
+	return rc;
+}
+
 /* Syscall return values. */
 
 void

@@ -95,6 +95,8 @@ extern void tprint_char(unsigned char c);
 extern void tprint_null(void);
 extern void tprint_addr(unsigned long long addr);
 extern void tprint_sun_path_abstract(void);
+extern int tprints_quoted_string(const char *str, unsigned int size,
+				 unsigned int style, const char *escape_chars);
 
 extern void tprint_sysret_begin(void);
 extern void tprints_sysret_next(const char *name);
