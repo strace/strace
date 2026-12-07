@@ -825,3 +825,15 @@ tprint_event_end(void)
 {
 	tprint_color_seq(COLOR_RESET);
 }
+
+void
+tprint_syscall_exit_line_end(void)
+{
+	tprint_event_end();
+	tprint_newline();
+}
+
+void
+tprint_syscall_exit_event_end(void)
+{
+}
