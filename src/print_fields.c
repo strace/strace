@@ -12,6 +12,33 @@
 #include "print_fields.h"
 
 void
+tprints_object_type(const char *type)
+{
+	(void) type;
+}
+
+void
+tprintf_object_field_string(const char *field, const char *fmt, ...)
+{
+	va_list args;
+
+	(void) field;
+	va_start(args, fmt);
+	tvprintf(fmt, args);
+	va_end(args);
+}
+
+void
+tprint_object_begin(void)
+{
+}
+
+void
+tprint_object_end(void)
+{
+}
+
+void
 tprint_struct_begin(void)
 {
 	tprint_color_seq(COLOR_PUNCT);
@@ -101,6 +128,11 @@ tprint_array_index_equal(void)
 	tprint_color_seq(COLOR_PUNCT);
 	tprints_string("]=");
 	tprint_color_seq(COLOR_ARGVAL);
+}
+
+void
+tprint_array_index_end(void)
+{
 }
 
 void
@@ -331,6 +363,27 @@ tprint_unavailable(void)
 }
 
 void
+tprint_shift_begin(void)
+{
+}
+
+void
+tprint_shift(void)
+{
+	tprints_string("<<");
+}
+
+void
+tprint_shift_end(void)
+{
+}
+
+void
+tprint_flags_begin(void)
+{
+}
+
+void
 tprint_flags_or(void)
 {
 	tprint_color_seq(COLOR_PUNCT);
@@ -339,14 +392,20 @@ tprint_flags_or(void)
 }
 
 void
-tprints_xlat_const(const char *str)
+tprint_flags_end(void)
 {
-	if (!str || !*str)
-		return;
+}
 
-	tprint_color_seq(COLOR_CONST);
-	tprints_string(str);
-	tprint_color_seq(COLOR_ARGVAL);
+void
+tprint_plus(void)
+{
+	tprints_string("+");
+}
+
+void
+tprint_space(void)
+{
+	tprints_string(" ");
 }
 
 void
@@ -365,6 +424,23 @@ tprints_field_name(const char *name)
 	tprints_string("=");
 	tprint_color_seq(COLOR_ARGVAL);
 	tprint_object_begin();
+}
+
+void
+tprints_xlat_const(const char *str)
+{
+	if (!str || !*str)
+		return;
+
+	tprint_color_seq(COLOR_CONST);
+	tprints_string(str);
+	tprint_color_seq(COLOR_ARGVAL);
+}
+
+void
+tprint_null(void)
+{
+	tprints_string("NULL");
 }
 
 void
@@ -396,6 +472,18 @@ tprints_sysret_string(const char *name, const char *str)
 {
 	tprints_sysret_next(name);
 	tprintf_string("(%s)", str);
+}
+
+void
+tprint_sysret_pseudo_rval(void)
+{
+	tprints_string("?");
+}
+
+void
+tprint_sysret_interrupted(void)
+{
+	tprints_string("?");
 }
 
 void

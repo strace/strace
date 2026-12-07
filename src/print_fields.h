@@ -11,50 +11,15 @@
 
 # include "gcc_compat.h"
 # include "static_assert.h"
-# include <stdarg.h>
-# include <string.h>
-
-/*
- * The inline printers below write to the trace output in strace and to
- * stdout in the tests.  Keep these adapters private to this header.
- */
-# ifdef IN_STRACE
-#  define STRACE_PRINTS(s_) tprints_string(s_)
-#  define STRACE_PRINTV(fmt_, args_) tvprintf(fmt_, args_)
-# else /* !IN_STRACE */
-#  include <stdio.h>
-#  define STRACE_PRINTS(s_) fputs((s_), stdout)
-#  define STRACE_PRINTV(fmt_, args_) vprintf(fmt_, args_)
-# endif /* !IN_STRACE */
+# include <stddef.h>
 
 # define structured_output 0
 
-static inline void
-tprints_object_type(const char *type)
-{
-	(void) type;
-}
-
-static inline void ATTRIBUTE_FORMAT((printf, 2, 3))
-tprintf_object_field_string(const char *field, const char *fmt, ...)
-{
-	va_list args;
-
-	(void) field;
-	va_start(args, fmt);
-	STRACE_PRINTV(fmt, args);
-	va_end(args);
-}
-
-static inline void
-tprint_object_begin(void)
-{
-}
-
-static inline void
-tprint_object_end(void)
-{
-}
+extern void tprints_object_type(const char *type);
+extern void tprintf_object_field_string(const char *field, const char *fmt, ...)
+	ATTRIBUTE_FORMAT((printf, 2, 3));
+extern void tprint_object_begin(void);
+extern void tprint_object_end(void);
 
 extern void tprint_struct_begin(void);
 extern void tprint_struct_next(void);
@@ -67,6 +32,8 @@ extern void tprint_array_next(void);
 extern void tprint_array_end(void);
 extern void tprint_array_index_begin(void);
 extern void tprint_array_index_equal(void);
+extern void tprint_array_index_end(void);
+
 extern void tprints_syscall_name(const char *name);
 extern void tprints_arg_begin(const char *name);
 extern void tprint_arg_next(void);
@@ -78,6 +45,7 @@ extern void tprints_arg_next_name(const char *name);
 extern void tprints_fn_begin(const char *name);
 extern void tprint_fn_next(void);
 extern void tprint_fn_end(void);
+
 extern void tprint_bitset_begin(void);
 extern void tprint_bitset_next(void);
 extern void tprint_bitset_end(void);
@@ -93,77 +61,28 @@ extern void tprint_more_data_follows(void);
 extern void tprint_value_changed(void);
 extern void tprint_alternative_value(void);
 extern void tprint_unavailable(void);
+extern void tprint_shift_begin(void);
+extern void tprint_shift(void);
+extern void tprint_shift_end(void);
+extern void tprint_flags_begin(void);
 extern void tprint_flags_or(void);
+extern void tprint_flags_end(void);
+extern void tprint_plus(void);
+extern void tprint_space(void);
 extern void tprint_newline(void);
 extern void tprints_field_name(const char *name);
-extern void tprint_sysret_begin(void);
-extern void tprints_sysret_next(const char *name);
-extern void tprints_sysret_string(const char *name, const char *str);
-extern void tprint_sysret_end(void);
 
 /* Print a symbol already selected by the caller, regardless of xlat style. */
 extern void tprints_xlat_const(const char *str);
 
-static inline void
-tprint_array_index_end(void)
-{
-}
+extern void tprint_null(void);
 
-static inline void
-tprint_shift_begin(void)
-{
-}
-
-static inline void
-tprint_shift_end(void)
-{
-}
-
-static inline void
-tprint_shift(void)
-{
-	STRACE_PRINTS("<<");
-}
-
-static inline void
-tprint_flags_begin(void)
-{
-}
-
-static inline void
-tprint_flags_end(void)
-{
-}
-
-static inline void
-tprint_plus(void)
-{
-	STRACE_PRINTS("+");
-}
-
-static inline void
-tprint_space(void)
-{
-	STRACE_PRINTS(" ");
-}
-
-static inline void
-tprint_null(void)
-{
-	STRACE_PRINTS("NULL");
-}
-
-static inline void
-tprint_sysret_pseudo_rval(void)
-{
-	STRACE_PRINTS("?");
-}
-
-static inline void
-tprint_sysret_interrupted(void)
-{
-	STRACE_PRINTS("?");
-}
+extern void tprint_sysret_begin(void);
+extern void tprints_sysret_next(const char *name);
+extern void tprints_sysret_string(const char *name, const char *str);
+extern void tprint_sysret_pseudo_rval(void);
+extern void tprint_sysret_interrupted(void);
+extern void tprint_sysret_end(void);
 
 # define PRINT_VAL_D(val_)						\
 	do {								\
@@ -720,8 +639,5 @@ tprint_sysret_interrupted(void)
 			}						\
 		}							\
 	} while (0)
-
-# undef STRACE_PRINTS
-# undef STRACE_PRINTV
 
 #endif /* !STRACE_PRINT_FIELDS_H */
