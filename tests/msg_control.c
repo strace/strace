@@ -75,6 +75,20 @@ print_fds(const struct cmsghdr *const cmsg, const size_t cmsg_len)
 }
 
 static void
+print_control_tail(const void *const cmsg, const size_t len,
+		   const size_t offset)
+{
+	if (offset >= len)
+		return;
+
+	const size_t tail_len = len - offset;
+	printf(", ");
+	print_quoted_hex(cmsg + offset, MIN(tail_len, DEFAULT_STRLEN));
+	if (tail_len > DEFAULT_STRLEN)
+		printf("...");
+}
+
+static void
 test_scm_rights1(struct msghdr *const mh,
 		 const size_t msg_controllen,
 		 void *const page,
@@ -117,8 +131,7 @@ test_scm_rights1(struct msghdr *const mh,
 		       ", cmsg_type=SCM_RIGHTS", (unsigned long) cmsg_len);
 		print_fds(cmsg, src_len);
 		printf("}");
-		if (aligned_cms_len < msg_controllen)
-			printf(", ... /* %p */", (void *) cmsg + aligned_cms_len);
+		print_control_tail(cmsg, msg_controllen, aligned_cms_len);
 		printf("]");
 	}
 
@@ -180,8 +193,7 @@ test_scm_rights2(struct msghdr *const mh,
 	       (unsigned long) cmsg_len[1]);
 	print_fds(cmsg[1], src1_len);
 	printf("}");
-	if (aligned_cms_len[1] < msg_controllen1)
-		printf(", ... /* %p */", (void *) cmsg[1] + aligned_cms_len[1]);
+	print_control_tail(cmsg[1], msg_controllen1, aligned_cms_len[1]);
 	printf("]");
 
 	errno = saved_errno;
@@ -561,8 +573,7 @@ test_scm_security(struct msghdr *const mh,
 	       (unsigned long) cmsg_len, cmsg_level_str);
 	print_security(cmsg, src_len);
 	printf("}");
-	if (aligned_cms_len < msg_controllen)
-		printf(", ... /* %p */", (void *) cmsg + aligned_cms_len);
+	print_control_tail(cmsg, msg_controllen, aligned_cms_len);
 	printf("]");
 
 	errno = saved_errno;
@@ -621,6 +632,9 @@ test_sol_socket(struct msghdr *const mh, void *const page)
 	static const int fds0[] = { -10, -11, -12, -13 };
 	static const int fds1[] = { -15, -16, -17, -18 };
 	size_t max_msg_controllen;
+
+	/* An undersized cmsg_len can leave more than -s bytes undecoded. */
+	test_scm_rights1(mh, CMSG_LEN(0) + DEFAULT_STRLEN + 1, page, fds0, 0);
 
 	max_msg_controllen = CMSG_SPACE(sizeof(fds0)) + sizeof(*fds0) - 1;
 	for (size_t msg_controllen = 0;

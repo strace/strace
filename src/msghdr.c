@@ -398,9 +398,12 @@ decode_msg_control(struct tcb *const tcp, const kernel_ulong_t addr,
 	}
 	if (buf_len) {
 		tprint_array_next();
-		tprint_more_data_follows();
-		printaddr_comment(addr + (control_len - buf_len));
-	} else if (control_len < in_control_len) {
+		print_quoted_string(buf + (control_len - buf_len),
+				    MIN(buf_len, max_strlen), QUOTE_FORCE_HEX);
+		if (buf_len > max_strlen)
+			tprint_more_data_follows();
+	}
+	if (control_len < in_control_len) {
 		tprint_array_next();
 		tprint_more_data_follows();
 	}
