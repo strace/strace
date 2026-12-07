@@ -1575,10 +1575,13 @@ printstr_ex(struct tcb *const tcp, const kernel_ulong_t addr,
 		return rc;
 	}
 
-	if (size > max_strlen)
+	if (size > max_strlen) {
 		size = max_strlen;
-	else
+		/* The last byte printed is not the last byte of the string. */
+		style &= ~QUOTE_OMIT_TRAILING_0;
+	} else {
 		str[size] = '\xff';
+	}
 
 	if ((style & (QUOTE_0_TERMINATED | QUOTE_EXPECT_TRAILING_0))
 	    == (QUOTE_0_TERMINATED | QUOTE_EXPECT_TRAILING_0)
