@@ -1457,10 +1457,10 @@ print_quoted_string(const char *str, unsigned int size,
 }
 
 /*
- * Quote a NUL-terminated string `str' of length up to `size' - 1
- * and print the result.
+ * Quote and print a NUL-terminated string within a buffer of `size' bytes.
  *
- * Returns 0 if NUL was seen, 1 otherwise.
+ * Returns 0 if NUL was seen, or 1 if it was not seen and `...' was appended.
+ * On quoting failure, prints `???' without `...' and returns -1.
  */
 int
 print_quoted_cstring(const char *str, unsigned int size)
@@ -1468,7 +1468,7 @@ print_quoted_cstring(const char *str, unsigned int size)
 	int unterminated =
 		print_quoted_string(str, size, QUOTE_0_TERMINATED);
 
-	if (unterminated)
+	if (unterminated > 0)
 		tprint_more_data_follows();
 
 	return unterminated;
