@@ -16,8 +16,8 @@
 	do {									\
 		tprints_field_name(#field_);					\
 		if ((where_).field_ < (str_size_)) {				\
-			tprints_object_type("string");				\
-			print_quoted_cstring((str_buf_) + (where_).field_,	\
+			print_quoted_cstring("string",				\
+					     (str_buf_) + (where_).field_,	\
 					     (str_size_) - (where_).field_);	\
 		} else {							\
 			PRINT_VAL_X((where_).field_);				\
@@ -54,7 +54,7 @@ print_quoted_cstring_sequence(struct tcb *const tcp, const char *str,
 			return;
 		}
 
-		print_quoted_cstring(str, size);
+		print_quoted_cstring("string", str, size);
 
 		unsigned int len = strnlen(str, size);
 		if (len < size)

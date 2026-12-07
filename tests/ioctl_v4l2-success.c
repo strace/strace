@@ -461,11 +461,12 @@ main(int argc, char **argv)
 
 	ioctl(-1, VIDIOC_QUERYCAP, caps);
 	printf("ioctl(-1, %s, {driver=", XLAT_STR(VIDIOC_QUERYCAP));
-	print_quoted_cstring((char *) caps->driver, sizeof(caps->driver));
+	trad_print_quoted_cstring((char *) caps->driver, sizeof(caps->driver));
 	printf(", card=");
-	print_quoted_cstring((char *) caps->card, sizeof(caps->card));
+	trad_print_quoted_cstring((char *) caps->card, sizeof(caps->card));
 	printf(", bus_info=");
-	print_quoted_cstring((char *) caps->bus_info, sizeof(caps->bus_info));
+	trad_print_quoted_cstring((char *) caps->bus_info,
+				  sizeof(caps->bus_info));
 	printf(", version="
 #ifdef WORDS_BIGENDIAN
 	       XLAT_KNOWN(0xd0d1d2d3, "KERNEL_VERSION(53457, 210, 211)")
@@ -566,7 +567,8 @@ main(int argc, char **argv)
 				       XLAT_STR(VIDIOC_ENUM_FMT),
 				       buf_types[i].str,
 				       fmtdesc_flags[j].str);
-				print_quoted_cstring((char *) fmtdesc->description,
+				trad_print_quoted_cstring(
+					(char *) fmtdesc->description,
 					sizeof(fmtdesc->description));
 				printf(", pixelformat=%s}) = %ld (INJECTED)\n",
 				       fmtdesc_fmts[k].str, inject_retval);
@@ -1016,7 +1018,8 @@ main(int argc, char **argv)
 		ioctl(-1, VIDIOC_ENUMSTD, std);
 		printf("ioctl(-1, %s, {index=3735943886, name=",
 		       XLAT_STR(VIDIOC_ENUMSTD));
-		print_quoted_cstring((char *) std->name, sizeof(std->name));
+		trad_print_quoted_cstring((char *) std->name,
+					  sizeof(std->name));
 		printf(", frameperiod=2158018784/2158018785"
 		       ", framelines=2158018786}) = %ld (INJECTED)\n",
 		       inject_retval);
@@ -1093,8 +1096,9 @@ main(int argc, char **argv)
 						ioctl(-1, VIDIOC_ENUMINPUT, input);
 						printf("ioctl(-1, %s, {index=2158018784, name=",
 						       XLAT_STR(VIDIOC_ENUMINPUT));
-						print_quoted_cstring((char *) input->name,
-								     sizeof(input->name));
+						trad_print_quoted_cstring(
+							(char *) input->name,
+							sizeof(input->name));
 						printf(", type=%s", input_types[j].str);
 						printf(", audioset=0, tuner=0");
 						printf(", std=%s", input_std[k].str);
@@ -1227,8 +1231,8 @@ main(int argc, char **argv)
 			     k < (tuner_cmds[i].val == VIDIOC_S_TUNER ? 2 : 1);
 			     k++) {
 				printf("%sname=", k ? "} => {" : ", ");
-				print_quoted_cstring((char *) tuner->name,
-						     sizeof(tuner->name));
+				trad_print_quoted_cstring((char *) tuner->name,
+							  sizeof(tuner->name));
 				printf(", type=%s, capability=%s"
 				       ", rangelow=2158018795"
 				       ", rangehigh=2158018796, rxsubchans=%s"
@@ -1347,7 +1351,8 @@ main(int argc, char **argv)
 		       XLAT_STR(VIDIOC_QUERYCTRL),
 		       cids[i % ARRAY_SIZE(cids)].str,
 		       ctrl_types[i % ARRAY_SIZE(ctrl_types)].str);
-		print_quoted_cstring((char *) qctrl->name, sizeof(qctrl->name));
+		trad_print_quoted_cstring((char *) qctrl->name,
+					  sizeof(qctrl->name));
 #if VERBOSE
 		printf(", minimum=-2136948502, maximum=-2136948501"
 		       ", step=-2136948500, default_value=-2136948499"
@@ -1696,8 +1701,8 @@ main(int argc, char **argv)
 			       XLAT_STR(VIDIOC_QUERY_EXT_CTRL),
 			       cids[i % ARRAY_SIZE(cids)].str,
 			       ctrl_types[i % ARRAY_SIZE(ctrl_types)].str);
-			print_quoted_cstring((char *) qextc->name,
-					     sizeof(qextc->name));
+			trad_print_quoted_cstring((char *) qextc->name,
+						  sizeof(qextc->name));
 #if VERBOSE
 			printf(", minimum=-4982091772484257074"
 			       ", maximum=-2392818855418269683"

@@ -1442,14 +1442,17 @@ print_quoted_string(const char *str, unsigned int size,
 }
 
 /*
- * Quote and print a NUL-terminated string within a buffer of `size' bytes.
+ * Quote and print a NUL-terminated string within a buffer of `size' bytes
+ * as a value of type `type'.
  *
  * Returns 0 if NUL was seen, or 1 if it was not seen and `...' was appended.
  * On quoting failure, prints `???' without `...' and returns -1.
  */
 int
-print_quoted_cstring(const char *str, unsigned int size)
+print_quoted_cstring(const char *type, const char *str, unsigned int size)
 {
+	tprints_object_type(type);
+
 	int unterminated =
 		print_quoted_string(str, size, QUOTE_0_TERMINATED);
 
@@ -1491,8 +1494,8 @@ printpathn(struct tcb *const tcp, const kernel_ulong_t addr, unsigned int n)
 	if (nul_seen < 0)
 		printaddr(addr);
 	else {
-		tprints_object_type("path");
-		print_quoted_cstring(path, (unsigned int) nul_seen ?: n);
+		print_quoted_cstring("path", path,
+				     (unsigned int) nul_seen ?: n);
 
 		if (nul_seen)
 			selinux_printfilecon(tcp, path);

@@ -173,7 +173,7 @@ main(void)
 			    init_tcamsg_tab_item, print_tcamsg_tab_item,
 			    TCA_ACT_KIND, XLAT_KNOWN(0x1, "TCA_ACT_KIND"),
 			    21, pattern, 21, 2,
-			    print_quoted_cstring(pattern, 22));
+			    trad_print_quoted_cstring(pattern, 22));
 	tab_idx++;
 
 	static const char kind[] = "Hello\tthere";

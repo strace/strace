@@ -997,7 +997,8 @@ extern int string_quote(const char *, char *, unsigned int, unsigned int,
 extern int print_quoted_string_ex(const char *, unsigned int, unsigned int,
 				  const char *escape_chars);
 extern int print_quoted_string(const char *, unsigned int, unsigned int);
-extern int print_quoted_cstring(const char *, unsigned int);
+extern int print_quoted_cstring(const char *type, const char *,
+				unsigned int);
 
 /* a refers to the lower numbered u_arg,
  * b refers to the higher numbered u_arg

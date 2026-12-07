@@ -440,8 +440,8 @@ extern void tprint_event_end(void);
 # define PRINT_FIELD_CSTRING(where_, field_)				\
 	do {								\
 		tprints_field_name(#field_);				\
-		tprints_object_type("string");				\
-		print_quoted_cstring((const char *) (where_).field_,	\
+		print_quoted_cstring("string",				\
+				     (const char *) (where_).field_,	\
 				     sizeof((where_).field_) +		\
 				     MUST_BE_ARRAY((where_).field_));	\
 	} while (0)
@@ -449,8 +449,8 @@ extern void tprint_event_end(void);
 # define PRINT_FIELD_CSTRING_SZ(where_, field_, size_)			\
 	do {								\
 		tprints_field_name(#field_);				\
-		tprints_object_type("string");				\
-		print_quoted_cstring((const char *) (where_).field_,	\
+		print_quoted_cstring("string",				\
+				     (const char *) (where_).field_,	\
 				     (size_));				\
 	} while (0)
 

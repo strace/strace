@@ -33,7 +33,7 @@ print_dirent(const kernel_dirent_type *d)
 	printf(", ");
 	PRINT_FIELD_U(*d, d_reclen);
 	printf(", d_type=%s, d_name=", str_d_type(d->d_type));
-	print_quoted_cstring(d->d_name, d_name_len);
+	trad_print_quoted_cstring(d->d_name, d_name_len);
 	printf("}");
 }
 #endif

@@ -416,8 +416,8 @@ main(int ac, char **av)
 		if (bpf_map_get_info_attr[i].info_len >
 		    offsetof(struct bpf_map_info_struct, name)) {
 			printf(", name=");
-			print_quoted_cstring(map_info[i].name,
-					     sizeof(map_info[i].name));
+			trad_print_quoted_cstring(map_info[i].name,
+						  sizeof(map_info[i].name));
 		}
 		if (bpf_map_get_info_attr[i].info_len >
 		    offsetof(struct bpf_map_info_struct, ifindex))

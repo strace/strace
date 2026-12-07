@@ -334,7 +334,10 @@ void print_quoted_string(const char *);
  * Print a NUL-terminated string `str' of length up to `size' - 1
  * in a quoted form.
  */
-void print_quoted_cstring(const char *str, size_t size);
+void trad_print_quoted_cstring(const char *str, size_t size);
+
+/* The same for PRINT_FIELD_CSTRING, the type is not printed. */
+void print_quoted_cstring(const char *type, const char *str, size_t size);
 
 /*
  * Print a NUL-terminated string `str' of length up to `size'

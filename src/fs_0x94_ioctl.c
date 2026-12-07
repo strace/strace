@@ -113,7 +113,7 @@ decode_fslabel(struct tcb *const tcp, const kernel_ulong_t arg)
 	char label[FSLABEL_MAX];
 
 	if (!umove_or_printaddr(tcp, arg, &label))
-		print_quoted_cstring(label, sizeof(label));
+		print_quoted_cstring("string", label, sizeof(label));
 }
 
 int

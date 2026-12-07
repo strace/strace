@@ -431,8 +431,9 @@ int print_quoted_string_ex(const char *str, unsigned int size,
                            const char *escape_chars)
     /* Extended variant with custom escape chars */
 
-int print_quoted_cstring(const char *str, unsigned int size)
-    /* Print C string with quotes */
+int print_quoted_cstring(const char *type, const char *str,
+                         unsigned int size)
+    /* Print C string with quotes as a value of the given type */
 ```
 
 ### Numeric Value Fetch-and-Print
