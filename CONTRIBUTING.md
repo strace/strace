@@ -57,14 +57,14 @@ The strace-devel mailing list is also available:
 ## Commit Messages
 
 Commit messages must follow a strict format for automated ChangeLog generation.
+State the purpose and the approach directly without restating the
+implementation. Put non-trivial technical details in code comments.
 
 **Structure:**
 ```
 summary line (imperative mood, <72 chars)
 
-<one-line summary>
-
-Descriptive text explaining the change.
+Purpose and approach (omit if already clear from the summary and entries).
 
 * file.c (function_name): Description of change.
 (another_function): Another change in same file.

@@ -49,9 +49,14 @@ You MUST read `doc/COMMIT-MESSAGES.md` before writing any commit message.
 Strace uses strict ChangeLog-format commit messages for automated ChangeLog
 generation.
 
+State the purpose and approach directly without restating the implementation.
+Document non-trivial technical details in comments near the relevant code.
+
 Structure:
 ```
 summary line (imperative mood, <72 chars)
+
+Purpose and approach (omit if already clear from the summary and entries).
 
 * file.c (function_name): Description of change.
 (another_function): Another change in same file.

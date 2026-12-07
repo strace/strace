@@ -19,23 +19,16 @@ future maintainers.
 
 ## Why Commit Messages Matter
 
-The commit message that explains changes is just as important as the
-changes themselves.  Code may be clearly written with in-code comments
-that explain how it works with the surrounding code, but those who need
-to fix or enhance code in the future need to know why the code does what
-it does.
+Keep each commit message direct: explain the purpose of the change and
+the approach it takes.  Do not restate the implementation in prose.
+Document all non-trivial implementation details in code comments near
+the relevant code.
 
 ### Future Maintainability
 
-When adding a new decoder for a syscall or ioctl, updating xlat
-constants, or fixing a bug, the implementation may be clear from reading
-the code.  The commit message must explain why the change was necessary,
-what it accomplishes, and how it relates to other parts of the codebase.
-
-Without this context, future maintainers cannot determine whether the code
-is working as intended, why certain design decisions were made, what edge
-cases or limitations exist, or how the change fits into the broader
-strace architecture.
+The commit message records why the change was needed and why the chosen
+approach fits.  Code comments record the invariants, edge cases, and
+other non-obvious details that maintainers need when working on the code.
 
 ### Code Review and Quality Assurance
 
@@ -105,10 +98,8 @@ and what files were affected.
 
 ### The Goal
 
-The goal of a commit message is to convey the why and what behind a change
-to help future developers, reviewers, and users.  Code tells what it does;
-a good commit message tells why it does it and what problem it solves.
-Both are essential.
+Give readers enough context to understand the change without making them
+read the diff, but leave the implementation walkthrough to the code.
 
 ## Basic Structure
 
@@ -119,7 +110,7 @@ Each commit message MUST follow this structure:
 
 <blank line>
 
-<descriptive text explaining the change>
+<purpose and approach, if not already clear>
 <blank line>
 
 <ChangeLog-style entries>
@@ -129,9 +120,8 @@ Each commit message MUST follow this structure:
 
 1. **First line**: A concise summary
 2. **Second line**: MUST be blank
-3. **Descriptive text**: Explains the problem the change tries to solve
-   and justifies the way the change solves it (unless the ChangeLog entries
-   already provide this information)
+3. **Descriptive text**: Briefly states the purpose and the approach
+   (unless both are already clear from the summary and ChangeLog entries)
 4. **Blank line**: Separates descriptive text from ChangeLog entries
 5. **ChangeLog-style entries**: Describe all affected files
 6. **AI assistance**: End AI-assisted commits with
@@ -155,18 +145,18 @@ aim to stay within 72 characters when possible.
 
 The descriptive text between the summary and ChangeLog entries should:
 
-- Explain the problem the change tries to solve (what is wrong with the
-  current code without the change)
-- Justify the way the change solves the problem (why the result with the
-  change is better)
-- Mention any alternate solutions considered but discarded, if relevant
+- State the problem or goal up front.
+- Describe the approach at a high level and explain why it was chosen if
+  that is not obvious.
+- Include alternatives only if they help explain the choice.
 
-For simple changes where the ChangeLog entries already make the purpose
-clear (e.g., "xlat: update BR_* constants" with entries listing the new
-constants), the descriptive text may be omitted.  However, whenever there
-is a design decision, non-obvious rationale, or important context that
-cannot be inferred from the ChangeLog entries alone, descriptive text
-should be included.
+Do not narrate the diff or repeat the ChangeLog entries.  Put non-trivial
+technical details, such as why a particular bound or ordering matters,
+in comments next to the code that depends on them.
+
+Omit the descriptive text if the summary and ChangeLog entries already
+make both the purpose and the approach clear.  Include it when those
+parts would otherwise leave important context or rationale unstated.
 
 **Example with descriptive text:**
 
@@ -296,7 +286,7 @@ Entry descriptions should:
 
 - Use imperative mood
 - Be clear and specific
-- Explain *what* changed and often *why*
+- Identify what changed without walking through the implementation
 - Reference kernel commits when adding new constants
 - Reference strace commits when fixing issues
 
@@ -862,6 +852,8 @@ Before committing, verify:
 
 - [ ] Title is clear and descriptive
 - [ ] Second line is blank
+- [ ] The message states the purpose and approach without narrating the diff
+- [ ] Non-trivial implementation details are documented in code comments
 - [ ] All affected files are listed
 - [ ] Each entry ends with a period
 - [ ] Kernel commit references are included for new constants
