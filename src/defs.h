@@ -1675,12 +1675,14 @@ extern void maybe_load_task_comm(struct tcb *tcp);
 /* Print the contents of /proc/$pid/comm. */
 extern void print_pid_comm(int pid);
 
+/* Print a byte string of length `len'; see printstr_ex for return semantics. */
 static inline int
 printstrn(struct tcb *tcp, kernel_ulong_t addr, kernel_ulong_t len)
 {
 	return printstr_ex(tcp, addr, len, 0);
 }
 
+/* Print a NUL-terminated string; see printstr_ex for return semantics. */
 static inline int
 printstr(struct tcb *tcp, kernel_ulong_t addr)
 {

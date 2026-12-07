@@ -1229,8 +1229,10 @@ proc_status_get_id_list(int proc_pid, int *id_buf, size_t id_buf_size,
  * If QUOTE_OMIT_LEADING_TRAILING_QUOTES `style' flag is set,
  * do not add leading and trailing quoting symbols.
  *
- * Returns 0 if QUOTE_0_TERMINATED is set and NUL was seen, 1 otherwise.
- * Note that if QUOTE_0_TERMINATED is not set, always returns 1.
+ * Returns 0 if a NUL was treated as a terminator by QUOTE_0_TERMINATED.
+ * With QUOTE_OMIT_TRAILING_0, it also returns 0 for a final NUL unless
+ * the entire string is hex-quoted.
+ * Otherwise, returns 1.
  */
 int
 string_quote(const char *instr, char *outstr, const unsigned int size,
@@ -1390,17 +1392,17 @@ string_quote(const char *instr, char *outstr, const unsigned int size,
 #define use_alloca(n) ((n) <= ALLOCA_CUTOFF)
 
 /*
- * Quote string `str' of length `size' and print the result.
+ * Quote and print up to `size' bytes of `str' according to `style' and
+ * `escape_chars'.
  *
- * If QUOTE_0_TERMINATED `style' flag is set,
- * treat `str' as a NUL-terminated string and
- * quote at most (`size' - 1) bytes.
+ * With QUOTE_0_TERMINATED, a nonzero `size' includes space for the NUL,
+ * so at most (`size' - 1) bytes are quoted.  If QUOTE_EXPECT_TRAILING_0
+ * is also set and no NUL is found, append `...'.
  *
- * If QUOTE_OMIT_LEADING_TRAILING_QUOTES `style' flag is set,
- * do not add leading and trailing quoting symbols.
+ * QUOTE_OMIT_LEADING_TRAILING_QUOTES suppresses the surrounding quotes.
  *
- * Returns 0 if QUOTE_0_TERMINATED is set and NUL was seen, 1 otherwise.
- * Note that if QUOTE_0_TERMINATED is not set, always returns 1.
+ * Returns the result of string_quote, or -1 if quoting fails and `???'
+ * is printed instead.
  */
 int
 print_quoted_string_ex(const char *str, unsigned int size,
@@ -1449,6 +1451,7 @@ print_quoted_string_ex(const char *str, unsigned int size,
 	return rc;
 }
 
+/* Like print_quoted_string_ex, with no additional characters to escape. */
 inline int
 print_quoted_string(const char *str, unsigned int size,
 		    const unsigned int style)
@@ -1475,11 +1478,13 @@ print_quoted_cstring(const char *str, unsigned int size)
 }
 
 /*
- * Print path string specified by address `addr' and length `n',
- * including the terminating NUL.
- * If path length exceeds `n - 1', append `...' to the output.
+ * Read and print a path from tracee address `addr', reading at most `n'
+ * bytes (capped at PATH_MAX), including the terminating NUL.  A successful
+ * read without a NUL is printed with `...' if quoting succeeds.
  *
- * Returns the result of umovestr.
+ * For a null address, print NULL and return -1.  Otherwise, return the
+ * result of umovestr: print the address on read failure, or `???' in place
+ * of the path if the read succeeds but quoting fails.
  */
 int
 printpathn(struct tcb *const tcp, const kernel_ulong_t addr, unsigned int n)
@@ -1513,6 +1518,7 @@ printpathn(struct tcb *const tcp, const kernel_ulong_t addr, unsigned int n)
 	return nul_seen;
 }
 
+/* Like printpathn, with a read limit of PATH_MAX bytes. */
 int
 printpath(struct tcb *const tcp, const kernel_ulong_t addr)
 {
@@ -1521,15 +1527,17 @@ printpath(struct tcb *const tcp, const kernel_ulong_t addr)
 }
 
 /*
- * Print string specified by address `addr' and length `len'.
- * If `user_style' has QUOTE_0_TERMINATED bit set, treat the string
- * as a NUL-terminated string.
- * Pass `user_style' on to `string_quote'.
- * Append `...' to the output if either the string length exceeds `max_strlen',
- * or QUOTE_0_TERMINATED bit is set and the string length exceeds `len'.
+ * Print up to max_strlen bytes from tracee address `addr', with `len'
+ * as the read limit.  Read with umovestr if QUOTE_0_TERMINATED is set in
+ * `user_style', or umoven otherwise.
  *
- * Returns the result of umovestr if style has QUOTE_0_TERMINATED,
- * or the result of umoven otherwise.
+ * Append `...' if quoting succeeds without finding a terminator and `len'
+ * is nonzero, provided a terminator is expected (QUOTE_0_TERMINATED or
+ * QUOTE_EXPECT_TRAILING_0) or `len' exceeds max_strlen.
+ *
+ * For a null address, print NULL and return -1.  Otherwise, return the
+ * read result and print the address on read failure.  Failure to allocate
+ * either the input buffer or the quote buffer is fatal.
  */
 int
 printstr_ex(struct tcb *const tcp, const kernel_ulong_t addr,
