@@ -87,6 +87,7 @@ libstrace_a_SOURCES =	\
 	cachestat.c	\
 	cachestat.h	\
 	capability.c	\
+	capability_ids.h \
 	caps0.h		\
 	caps1.h		\
 	chdir.c		\

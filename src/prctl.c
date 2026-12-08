@@ -54,12 +54,7 @@
 #include <linux/securebits.h>
 #include "xlat/secbits.h"
 
-/* these constants are the same as in <linux/capability.h> */
-enum {
-#include "caps0.h"
-#include "caps1.h"
-};
-
+#include "capability_ids.h"
 #include "xlat/cap.h"
 
 static void
