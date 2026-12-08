@@ -102,15 +102,7 @@ main(void)
 	SKIP_IF_PROC_IS_UNAVAILABLE;
 
 	TAIL_ALLOC_OBJECT_CONST_PTR(uint64_t, handled_access_fs);
-	struct attr {
-		uint64_t handled_access_fs;
-		uint64_t handled_access_net;
-		uint64_t scoped;
-		uint64_t quiet_access_fs;
-		uint64_t quiet_access_net;
-		uint64_t quiet_scoped;
-	};
-	TAIL_ALLOC_OBJECT_CONST_PTR(struct attr, attr);
+	TAIL_ALLOC_OBJECT_CONST_PTR(struct landlock_ruleset_attr, attr);
 	long rc;
 
 	/* All zeroes */
@@ -258,7 +250,9 @@ main(void)
 		       size, errstr, get_fd_str(rc));
 	}
 
-	static const unsigned int sizes[] = { sizeof(*attr), sizeof(*attr) + 4 };
+	const unsigned int size_v10 = offsetofend(typeof(*attr), quiet_scoped);
+	const unsigned int sizes[] = { size_v10, size_v10 + 1,
+				       sizeof(*attr), sizeof(*attr) + 4 };
 	for (size_t i = 0; i < ARRAY_SIZE(landlock_scope_flags); i++) {
 		for (size_t j = 0; j < ARRAY_SIZE(sizes); j++) {
 			attr->handled_access_fs = 0;
@@ -267,14 +261,26 @@ main(void)
 			attr->quiet_access_fs = 0;
 			attr->quiet_access_net = 0;
 			attr->quiet_scoped = landlock_scope_flags[i].val;
+			attr->handled_permissions = sizes[j] >= sizeof(*attr)
+				? LANDLOCK_PERMISSION_NAMESPACE_USE
+				  | LANDLOCK_PERMISSION_CAPABILITY_USE
+				  | 0x8000000000000000ULL
+				: 0;
 			rc = sys_landlock_create_ruleset(attr, sizes[j], 0);
 
 			printf("landlock_create_ruleset({handled_access_fs=0"
 			       ", handled_access_net=0, scoped=0"
 			       ", quiet_access_fs=0, quiet_access_net=0"
-			       ", quiet_scoped=%s%s}, %u, 0)"
+			       ", quiet_scoped=%s%s%s}, %u, 0)"
 			       " = %s%s" INJ_STR,
 			       landlock_scope_flags[i].str,
+			       sizes[j] == size_v10 ? ""
+			       : sizes[j] < sizeof(*attr)
+			       ? ", handled_permissions=0"
+			       : ", handled_permissions="
+				 "LANDLOCK_PERMISSION_NAMESPACE_USE"
+				 "|LANDLOCK_PERMISSION_CAPABILITY_USE"
+				 "|0x8000000000000000",
 			       sizes[j] > sizeof(*attr) ? ", ..." : "",
 			       sizes[j], errstr, get_fd_str(rc));
 		}

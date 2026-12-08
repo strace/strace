@@ -17,6 +17,9 @@
 #include <unistd.h>
 
 #include <linux/landlock.h>
+#include <linux/sched.h>
+
+#include "capability_ids.h"
 
 #ifndef SKIP_IF_PROC_IS_UNAVAILABLE
 # define SKIP_IF_PROC_IS_UNAVAILABLE
@@ -66,6 +69,8 @@ main(void)
 
 	TAIL_ALLOC_OBJECT_CONST_PTR(struct landlock_path_beneath_attr, attr_path);
 	TAIL_ALLOC_OBJECT_CONST_PTR(struct landlock_net_port_attr, attr_port);
+	TAIL_ALLOC_OBJECT_CONST_PTR(struct landlock_namespace_attr, attr_ns);
+	TAIL_ALLOC_OBJECT_CONST_PTR(struct landlock_capability_attr, attr_cap);
 
 	/* All zeroes */
 	sys_landlock_add_rule(0, 0, NULL, 0);
@@ -88,6 +93,30 @@ main(void)
 	sys_landlock_add_rule(1729, LANDLOCK_RULE_CAPABILITY, attr_path + 1, 0);
 	printf("landlock_add_rule(1729, LANDLOCK_RULE_CAPABILITY, %p, 0) = %s\n",
 	       attr_path + 1, errstr);
+
+	*attr_ns = (struct landlock_namespace_attr) {
+		.permissions = LANDLOCK_PERMISSION_NAMESPACE_USE,
+		.allowed_namespace_types = CLONE_NEWTIME | CLONE_NEWUSER,
+		.quiet_namespace_types = CLONE_NEWNS | (UINT64_C(1) << 63),
+	};
+	sys_landlock_add_rule(1729, LANDLOCK_RULE_NAMESPACE, attr_ns, 0);
+	printf("landlock_add_rule(1729, LANDLOCK_RULE_NAMESPACE, "
+	       "{permissions=LANDLOCK_PERMISSION_NAMESPACE_USE, "
+	       "allowed_namespace_types=CLONE_NEWTIME|CLONE_NEWUSER, "
+	       "quiet_namespace_types=CLONE_NEWNS|0x8000000000000000}, 0)"
+	       " = %s\n", errstr);
+
+	*attr_cap = (struct landlock_capability_attr) {
+		.permissions = LANDLOCK_PERMISSION_CAPABILITY_USE,
+		.allowed_capabilities = (1ULL << CAP_CHOWN) | (1ULL << CAP_BPF),
+		.quiet_capabilities = (1ULL << CAP_SYS_ADMIN) | (1ULL << 63),
+	};
+	sys_landlock_add_rule(1729, LANDLOCK_RULE_CAPABILITY, attr_cap, 0);
+	printf("landlock_add_rule(1729, LANDLOCK_RULE_CAPABILITY, "
+	       "{permissions=LANDLOCK_PERMISSION_CAPABILITY_USE, "
+	       "allowed_capabilities=1<<CAP_CHOWN|1<<CAP_BPF, "
+	       "quiet_capabilities=1<<CAP_SYS_ADMIN|0x8000000000000000}, 0)"
+	       " = %s\n", errstr);
 
 	sys_landlock_add_rule(1729, 5, attr_path + 1, 0);
 	printf("landlock_add_rule(1729, 0x5 /* LANDLOCK_RULE_??? */, %p, 0) = %s\n",

@@ -10,8 +10,11 @@
 
 #include <linux/landlock.h>
 
+#include "capability_ids.h"
+#include "xlat/cap_mask.h"
 #include "xlat/landlock_add_rule_flags.h"
 #include "xlat/landlock_create_ruleset_flags.h"
+#include "xlat/landlock_permission_flags.h"
 #include "xlat/landlock_rule_types.h"
 #include "xlat/landlock_ruleset_access_fs.h"
 #include "xlat/landlock_ruleset_access_net.h"
@@ -26,7 +29,7 @@ print_landlock_ruleset_attr(struct tcb *tcp, const kernel_ulong_t addr,
 	const size_t min_attr_size =
 		offsetofend(typeof(attr), handled_access_fs);
 	const size_t max_attr_size =
-		offsetofend(typeof(attr), quiet_scoped);
+		offsetofend(typeof(attr), handled_permissions);
 
 	if (size < min_attr_size) {
 		printaddr(addr);
@@ -73,6 +76,13 @@ print_landlock_ruleset_attr(struct tcb *tcp, const kernel_ulong_t addr,
 		PRINT_FIELD_FLAGS(attr, quiet_scoped,
 				  landlock_scope_flags,
 				  "LANDLOCK_SCOPE_???");
+	}
+
+	if (size > offsetof(typeof(attr), handled_permissions)) {
+		tprint_struct_next();
+		PRINT_FIELD_FLAGS(attr, handled_permissions,
+				  landlock_permission_flags,
+				  "LANDLOCK_PERMISSION_???");
 	}
 
 	if (size > max_attr_size) {
@@ -140,6 +150,44 @@ print_landlock_net_port_attr(struct tcb *tcp, const kernel_ulong_t addr)
 	tprint_struct_end();
 }
 
+static void
+print_landlock_namespace_attr(struct tcb *tcp, const kernel_ulong_t addr)
+{
+	struct landlock_namespace_attr attr;
+
+	if (umove_or_printaddr(tcp, addr, &attr))
+		return;
+
+	tprint_struct_begin();
+	PRINT_FIELD_FLAGS(attr, permissions, landlock_permission_flags,
+			  "LANDLOCK_PERMISSION_???");
+	tprint_struct_next();
+	PRINT_FIELD_FLAGS(attr, allowed_namespace_types, setns_types,
+			  "CLONE_NEW???");
+	tprint_struct_next();
+	PRINT_FIELD_FLAGS(attr, quiet_namespace_types, setns_types,
+			  "CLONE_NEW???");
+	tprint_struct_end();
+}
+
+static void
+print_landlock_capability_attr(struct tcb *tcp, const kernel_ulong_t addr)
+{
+	struct landlock_capability_attr attr;
+
+	if (umove_or_printaddr(tcp, addr, &attr))
+		return;
+
+	tprint_struct_begin();
+	PRINT_FIELD_FLAGS(attr, permissions, landlock_permission_flags,
+			  "LANDLOCK_PERMISSION_???");
+	tprint_struct_next();
+	PRINT_FIELD_FLAGS(attr, allowed_capabilities, cap_mask, "CAP_???");
+	tprint_struct_next();
+	PRINT_FIELD_FLAGS(attr, quiet_capabilities, cap_mask, "CAP_???");
+	tprint_struct_end();
+}
+
 SYS_FUNC(landlock_add_rule)
 {
 	unsigned int rule_type = tcp->u_arg[1];
@@ -161,6 +209,14 @@ SYS_FUNC(landlock_add_rule)
 
 	case LANDLOCK_RULE_NET_PORT:
 		print_landlock_net_port_attr(tcp, tcp->u_arg[2]);
+		break;
+
+	case LANDLOCK_RULE_NAMESPACE:
+		print_landlock_namespace_attr(tcp, tcp->u_arg[2]);
+		break;
+
+	case LANDLOCK_RULE_CAPABILITY:
+		print_landlock_capability_attr(tcp, tcp->u_arg[2]);
 		break;
 
 	default:

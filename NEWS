@@ -14,6 +14,8 @@ Noteworthy changes in release ?.? (????-??-??)
     options.
   * Implemented decoding of SO_PASSPIDFD_THREAD and SO_PEERPIDFD_THREAD socket
     options and SCM_PIDFD_THREAD control messages.
+  * Implemented decoding of Landlock namespace and capability permissions
+    and rules.
   * Implemented decoding of extended io_uring registered buffer updates.
   * Updated decoding of struct perf_event_attr.
   * Implemented decoding of BPF_PROG_STREAM_OPEN.

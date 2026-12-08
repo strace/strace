@@ -1,0 +1,6 @@
+#unconditional
+#val_type uint64_t
+#From include/uapi/linux/landlock.h
+#Prefix LANDLOCK_PERMISSION_
+LANDLOCK_PERMISSION_NAMESPACE_USE
+LANDLOCK_PERMISSION_CAPABILITY_USE
