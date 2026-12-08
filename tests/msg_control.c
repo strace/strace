@@ -716,6 +716,23 @@ test_sol_socket(struct msghdr *const mh, void *const page)
 	       (unsigned) cmsg->cmsg_len, (unsigned) mh->msg_controllen,
 	       sprintrc(rc));
 
+	const int pidfd = 42;
+	cmsg = get_cmsghdr(page, CMSG_LEN(sizeof(pidfd)));
+	cmsg->cmsg_len = CMSG_LEN(sizeof(pidfd));
+	cmsg->cmsg_level = SOL_SOCKET;
+	cmsg->cmsg_type = SCM_PIDFD_THREAD;
+	memcpy(CMSG_DATA(cmsg), &pidfd, sizeof(pidfd));
+	mh->msg_control = cmsg;
+	mh->msg_controllen = cmsg->cmsg_len;
+
+	rc = sendmsg(-1, mh, 0);
+	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
+	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u, cmsg_level=SOL_SOCKET"
+	       ", cmsg_type=SCM_PIDFD_THREAD, cmsg_data=%d}]"
+	       ", msg_controllen=%u, msg_flags=0}, 0) = %s\n",
+	       (unsigned) cmsg->cmsg_len, pidfd, (unsigned) mh->msg_controllen,
+	       sprintrc(rc));
+
 	test_unknown_type(mh, page, ARG_STR(SOL_SOCKET), "SCM_???");
 }
 

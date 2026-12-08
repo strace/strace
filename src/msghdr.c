@@ -242,6 +242,7 @@ static const struct {
 	[SCM_CREDENTIALS] = { print_scm_creds, sizeof(struct ucred) },
 	[SCM_SECURITY] = { print_scm_security, 1 },
 	[SCM_PIDFD] = { print_scm_pidfd, sizeof(int) },
+	[SCM_PIDFD_THREAD] = { print_scm_pidfd, sizeof(int) },
 	[SO_TIMESTAMP_OLD] = { print_scm_timestamp_old, 1 },
 	[SO_TIMESTAMPNS_OLD] = { print_scm_timestampns_old, 1 },
 	[SO_TIMESTAMPING_OLD] = { print_scm_timestamping_old, 1 },

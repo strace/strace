@@ -160,7 +160,7 @@ main(void)
 		{ ARG_STR(SO_PASSRIGHTS), .optsz = sizeof(int) },
 		{ ARG_STR(SO_INQ), .optsz = sizeof(int) },
 		{ ARG_STR(SO_RIGHTS_NOTRUNC), .optsz = sizeof(int) },
-		{ ARG_STR(SO_PASSPIDFD_THREAD) },
+		{ ARG_STR(SO_PASSPIDFD_THREAD), .optsz = sizeof(int) },
 		/* SO_PEERPIDFD - see so_peerpidfd test */
 		{ 78, NULL },
 		{ -1, NULL },
@@ -180,8 +180,22 @@ main(void)
 
 	*len = 0;
 	get_sockopt(fd, SO_PEERPIDFD_THREAD, NULL, len);
-	printf("getsockopt(%d, %s, " XLAT_FMT ", NULL, [0]) = %s" INJSTR "\n",
-	       fd, sol_str, XLAT_ARGS(SO_PEERPIDFD_THREAD), errstr);
+	printf("getsockopt(%d, %s, " XLAT_FMT ", NULL, [0",
+	       fd, sol_str, XLAT_ARGS(SO_PEERPIDFD_THREAD));
+	if (*len)
+		printf(" => %d", *len);
+	printf("]) = %s" INJSTR "\n", errstr);
+
+#ifdef INJECT_RETVAL
+	/* A normal getsockopt would return a new thread pidfd here. */
+	*len = sizeof(*val);
+	*val = fd;
+	get_sockopt(fd, SO_PEERPIDFD_THREAD, val, len);
+	printf("getsockopt(%d, %s, " XLAT_FMT ", [%d], [%d]) = %s"
+	       INJSTR "\n",
+	       fd, sol_str, XLAT_ARGS(SO_PEERPIDFD_THREAD), *val, *len,
+	       errstr);
+#endif
 
 	for (size_t i = 0; i < ARRAY_SIZE(names); ++i) {
 		static char so_str[64];

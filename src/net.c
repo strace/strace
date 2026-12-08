@@ -1029,6 +1029,7 @@ print_getsockopt(struct tcb *const tcp, const unsigned int level,
 			print_txrehash(tcp, addr, rlen);
 			return;
 		case SO_PEERPIDFD:
+		case SO_PEERPIDFD_THREAD:
 			print_get_fd(tcp, addr, rlen);
 			return;
 
@@ -1077,6 +1078,7 @@ print_getsockopt(struct tcb *const tcp, const unsigned int level,
 		case SO_RESERVE_MEM:
 		case SO_RCVMARK:
 		case SO_PASSPIDFD:
+		case SO_PASSPIDFD_THREAD:
 		case SO_RCVPRIORITY:
 		case SO_PASSRIGHTS:
 		case SO_INQ:
@@ -1403,6 +1405,7 @@ print_setsockopt(struct tcb *const tcp, const unsigned int level,
 		case SO_RESERVE_MEM:
 		case SO_RCVMARK:
 		case SO_PASSPIDFD:
+		case SO_PASSPIDFD_THREAD:
 		case SO_RCVPRIORITY:
 		case SO_PASSRIGHTS:
 		case SO_INQ:

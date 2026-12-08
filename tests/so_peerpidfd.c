@@ -1,5 +1,5 @@
 /*
- * Check decoding of SO_PEERPIDFD socket option.
+ * Check decoding of SO_PEERPIDFD and SO_PEERPIDFD_THREAD socket options.
  *
  * Copyright (c) 2023-2024 Dmitry V. Levin <ldv@strace.io>
  * All rights reserved.
@@ -104,6 +104,15 @@ main(void)
 	/* optlen EFAULT - print address */
 	get_peerpidfd(fd, val, len + 1);
 	printf("%p, %p) = %s\n", val, len + 1, errstr);
+
+	/* The returned thread pidfd should also be annotated with -y. */
+	*len = sizeof(*val);
+	rc = getsockopt(fd, SOL_SOCKET, SO_PEERPIDFD_THREAD, val, len);
+	errstr = sprintrc(rc);
+	printf("getsockopt(%d<socket:[%lu]>, SOL_SOCKET, SO_PEERPIDFD_THREAD, ",
+	       fd, inode_of_sockfd(fd));
+	print_pidfd(val);
+	print_optlen(sizeof(*val), *len);
 
 	puts("+++ exited with 0 +++");
 	return 0;
