@@ -18,6 +18,7 @@ Noteworthy changes in release ?.? (????-??-??)
     and rules.
   * Implemented decoding of the NL_POLICY_TYPE_ATTR_BYTE_ORDER Netlink
     policy attribute.
+  * Implemented decoding of the IFLA_PACING_OFFLOAD Netlink attribute.
   * Implemented decoding of extended io_uring registered buffer updates.
   * Updated decoding of struct perf_event_attr.
   * Implemented decoding of BPF_PROG_STREAM_OPEN.

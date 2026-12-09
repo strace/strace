@@ -241,27 +241,41 @@ test_rtnl_link(const int fd)
 			       printf("}"));
 	}
 
-	const struct {
+	struct {
 		struct ifinfomsg ifinfo;
 		struct nlattr attr;
-		unsigned char data[4];
+		uint32_t data;
 	} src = {
 		.ifinfo = ifinfo,
 		.attr = {
 			.nla_len = NLA_HDRLEN + 4,
 			.nla_type = IFLA_PACING_OFFLOAD,
 		},
-		.data = { 0xab, 0xcd, 0xef, 0 },
 	};
 	void *const nlh1 = midtail_alloc(NLMSG_HDRLEN, sizeof(src));
-	TEST_NETLINK_(fd, nlh1, RTM_GETLINK, "RTM_GETLINK",
-		      NLM_F_REQUEST, "NLM_F_REQUEST",
-		      sizeof(src), &src, sizeof(src),
-		      printf("{ifi_family=AF_UNIX, ifi_type=ARPHRD_LOOPBACK"
-			     ", ifi_index=" IFINDEX_LO_STR
-			     ", ifi_flags=IFF_UP, ifi_change=0xfabcdeba}, "
-			     "[{nla_len=8, nla_type=IFLA_PACING_OFFLOAD}, "
-			     "\"\\xab\\xcd\\xef\\x00\"]"));
+	static const struct strval32 pacing_values[] = {
+		{ 0, "0" },
+		{ 1, "1" },
+		{ 0x12345678, "305419896" },
+		{ 0xabababab, "\"\\xab\"" },
+	};
+	for (size_t i = 0; i < ARRAY_SIZE(pacing_values); i++) {
+		src.data = pacing_values[i].val;
+		if (i == ARRAY_SIZE(pacing_values) - 1)
+			src.attr.nla_len = NLA_HDRLEN + 1;
+
+		TEST_NETLINK_(fd, nlh1, RTM_GETLINK, "RTM_GETLINK",
+			      NLM_F_REQUEST, "NLM_F_REQUEST",
+			      sizeof(src), &src, sizeof(src),
+			      printf("{ifi_family=AF_UNIX"
+				     ", ifi_type=ARPHRD_LOOPBACK"
+				     ", ifi_index=" IFINDEX_LO_STR
+				     ", ifi_flags=IFF_UP"
+				     ", ifi_change=0xfabcdeba}, "
+				     "[{nla_len=%u, "
+				     "nla_type=IFLA_PACING_OFFLOAD}, %s]",
+				     src.attr.nla_len, pacing_values[i].str));
+	}
 }
 
 static void
