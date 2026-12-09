@@ -43,6 +43,18 @@ decode_ifa_address(struct tcb *const tcp,
 	return true;
 }
 
+static
+DECL_NLA(ifa_multicast)
+{
+	const struct ifaddrmsg *const ifaddr = opaque_data;
+
+	/* AF_PACKET dumps carry a link-layer address. */
+	if (ifaddr->ifa_family == AF_PACKET)
+		return decode_nla_hwaddr_nofamily(tcp, addr, len, opaque_data);
+
+	return decode_ifa_address(tcp, addr, len, opaque_data);
+}
+
 static bool
 decode_ifa_cacheinfo(struct tcb *const tcp,
 		     const kernel_ulong_t addr,
@@ -111,7 +123,7 @@ static const nla_decoder_t ifaddrmsg_nla_decoders[] = {
 	[IFA_BROADCAST]		= decode_ifa_address,
 	[IFA_ANYCAST]		= decode_ifa_address,
 	[IFA_CACHEINFO]		= decode_ifa_cacheinfo,
-	[IFA_MULTICAST]		= decode_ifa_address,
+	[IFA_MULTICAST]		= decode_nla_ifa_multicast,
 	[IFA_FLAGS]		= decode_ifa_flags,
 	[IFA_RT_PRIORITY]	= decode_nla_u32,
 	[IFA_TARGET_NETNSID]	= decode_nla_s32,

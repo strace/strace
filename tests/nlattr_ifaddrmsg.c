@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <arpa/inet.h>
 #include "test_nlattr.h"
+#include "test_netlink.h"
 #include <linux/if_addr.h>
 #include <linux/rtnetlink.h>
 
@@ -97,6 +98,52 @@ pr_addr(const void *addr, size_t addr_sz,
 #if XLAT_VERBOSE
 	printf(" */");
 #endif
+}
+
+static void
+test_packet_multicast(const int fd)
+{
+	struct {
+		struct ifaddrmsg msg;
+		struct nlattr multicast;
+		unsigned char addr[8];
+		struct nlattr flags;
+		uint32_t flag_bits;
+	} src = {
+		.msg = { .ifa_family = AF_PACKET, .ifa_scope = RT_SCOPE_LINK },
+		.multicast = { .nla_type = IFA_MULTICAST },
+		.addr = { 0x01, 0x00, 0x5e, 0x01, 0x02, 0x03, 0x04, 0x05 },
+		.flags = { NLA_HDRLEN + sizeof(uint32_t), IFA_FLAGS },
+		.flag_bits = IFA_F_GLOBAL,
+	};
+	static const struct strval32 addresses[] = {
+		{ 6, "01:00:5e:01:02:03" },
+		{ 8, "01:00:5e:01:02:03:04:05" },
+	};
+	void *const nlh0 = midtail_alloc(NLMSG_HDRLEN, sizeof(src));
+	char type[64], flags[64];
+	snprintf(type, sizeof(type), XLAT_FMT, XLAT_ARGS(RTM_GETMULTICAST));
+	snprintf(flags, sizeof(flags), XLAT_FMT, XLAT_ARGS(NLM_F_MULTI));
+
+	for (size_t i = 0; i < ARRAY_SIZE(addresses); i++) {
+		src.multicast.nla_len = NLA_HDRLEN + addresses[i].val;
+		TEST_NETLINK_(fd, nlh0, RTM_GETMULTICAST, type, NLM_F_MULTI,
+			      flags, sizeof(src), &src, sizeof(src),
+			      printf("{ifa_family=" XLAT_FMT
+				     ", ifa_prefixlen=0, ifa_flags=0"
+				     ", ifa_scope=" XLAT_FMT ", ifa_index=0}, "
+				     "[[{nla_len=%u, nla_type=" XLAT_FMT "}, ",
+				     XLAT_ARGS(AF_PACKET),
+				     XLAT_ARGS(RT_SCOPE_LINK),
+				     src.multicast.nla_len,
+				     XLAT_ARGS(IFA_MULTICAST));
+			      pr_addr(src.addr, addresses[i].val, "",
+				      addresses[i].str, "");
+			      printf("], [{nla_len=%u, nla_type=" XLAT_FMT
+				     "}, " XLAT_FMT "]]", src.flags.nla_len,
+				     XLAT_ARGS(IFA_FLAGS),
+				     XLAT_ARGS(IFA_F_GLOBAL)));
+	}
 }
 
 int
@@ -370,6 +417,7 @@ main(void)
 			pos++;
 	}
 
+	test_packet_multicast(fd);
 	puts("+++ exited with 0 +++");
 	return 0;
 }
