@@ -439,29 +439,39 @@ test_nla_policy(const int fd)
 		    printf("]");
 		   );
 
-	const struct {
+	struct {
 		struct nlattr outer;
 		struct nlattr inner;
 		struct nlattr attr;
-		unsigned char data[4];
+		uint32_t data;
 	} byte_order = {
 		.outer = { sizeof(byte_order), NLA_F_NESTED | 1 },
 		.inner = { sizeof(byte_order) - NLA_HDRLEN, NLA_F_NESTED | 2 },
 		.attr = { NLA_HDRLEN + 4, NL_POLICY_TYPE_ATTR_BYTE_ORDER },
-		.data = { 0xab, 0xcd, 0xef, 0 },
 	};
 
-	TEST_NLATTR(fd, nlh0, sizeof(struct genlmsghdr),
-		    init_genlmsghdr, print_genlmsghdr,
-		    NLA_F_NESTED|CTRL_ATTR_POLICY,
-		    sizeof(byte_order), &byte_order, sizeof(byte_order),
-		    printf("[{nla_len=%u, nla_type=NLA_F_NESTED|0x1}, "
-			   "[{nla_len=%u, nla_type=NLA_F_NESTED|0x2}, "
-			   "[{nla_len=%u, "
-			   "nla_type=NL_POLICY_TYPE_ATTR_BYTE_ORDER}, "
-			   "\"\\xab\\xcd\\xef\\x00\"]]]",
-			   byte_order.outer.nla_len, byte_order.inner.nla_len,
-			   byte_order.attr.nla_len));
+	static const struct strval32 byte_orders[] = {
+		{ ARG_STR(NL_POLICY_BYTE_ORDER_BIG_ENDIAN) },
+		{ 0xabc, "0xabc /* NL_POLICY_BYTE_ORDER_??? */" },
+		{ 0xabababab, "\"\\xab\"" },
+	};
+	for (size_t i = 0; i < ARRAY_SIZE(byte_orders); i++) {
+		byte_order.data = byte_orders[i].val;
+		if (i == ARRAY_SIZE(byte_orders) - 1)
+			byte_order.attr.nla_len = NLA_HDRLEN + 1;
+
+		TEST_NLATTR(fd, nlh0, sizeof(struct genlmsghdr),
+			    init_genlmsghdr, print_genlmsghdr,
+			    NLA_F_NESTED|CTRL_ATTR_POLICY,
+			    sizeof(byte_order), &byte_order, sizeof(byte_order),
+			    printf("[{nla_len=%u, nla_type=NLA_F_NESTED|0x1}, "
+				   "[{nla_len=%u, nla_type=NLA_F_NESTED|0x2}, "
+				   "[{nla_len=%u, "
+				   "nla_type=NL_POLICY_TYPE_ATTR_BYTE_ORDER}, "
+				   "%s]]]", byte_order.outer.nla_len,
+				   byte_order.inner.nla_len,
+				   byte_order.attr.nla_len, byte_orders[i].str));
+	}
 }
 
 static void

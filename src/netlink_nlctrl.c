@@ -37,6 +37,7 @@
 #include "xlat/genl_tcp_metrics_cmd.h"
 #include "xlat/genl_thermal_cmd.h"
 #include "xlat/nl_attr_type.h"
+#include "xlat/nl_policy_byte_order.h"
 #include "xlat/nl_policy_type_attr.h"
 
 #define ARG_PAIR(arg) { arg, arg }
@@ -195,6 +196,18 @@ DECL_NLA(policy_type_attr_type)
 }
 
 static
+DECL_NLA(policy_byte_order)
+{
+	static const struct decode_nla_xlat_opts opts = {
+		.xlat = nl_policy_byte_order,
+		.dflt = "NL_POLICY_BYTE_ORDER_???",
+		.size = 4,
+	};
+
+	return decode_nla_xval(tcp, addr, len, &opts);
+}
+
+static
 DECL_NLA(ctrl_attr_policy_attr)
 {
 	static const nla_decoder_t decoders[] = {
@@ -211,6 +224,7 @@ DECL_NLA(ctrl_attr_policy_attr)
 		[NL_POLICY_TYPE_ATTR_BITFIELD32_MASK] = decode_nla_x32,
 		[NL_POLICY_TYPE_ATTR_PAD] = NULL,
 		[NL_POLICY_TYPE_ATTR_MASK] = decode_nla_x64,
+		[NL_POLICY_TYPE_ATTR_BYTE_ORDER] = decode_nla_policy_byte_order,
 	};
 
 	decode_nlattr(tcp, addr, len,

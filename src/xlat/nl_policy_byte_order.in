@@ -1,0 +1,3 @@
+#From include/uapi/linux/netlink.h
+#Prefix NL_POLICY_BYTE_ORDER_
+NL_POLICY_BYTE_ORDER_BIG_ENDIAN 1
