@@ -48,7 +48,7 @@ while (<>) {
 	next;
     }
 
-    if (s/^<... \S+ resumed> //) {
+    if (s/^<\.\.\. \S+ resumed> ?//) {
 	unless (exists $unfinished{$pid}) {
 	    print STDERR "$0: $ARGV: cannot find start of resumed call on line $.";
 	    next;
@@ -63,7 +63,7 @@ while (<>) {
 	next;
     }
 
-    if (/^\+\+\+ killed by SIG(\S+) \+\+\+$/) {
+    if (/^\+\+\+ killed by SIG(\S+)(?: \(core dumped\))? \+\+\+$/) {
 	# $pid received signal $1
 	handle_killed($pid, $time);
 	next;
@@ -123,6 +123,8 @@ sub parse_one {
 	}
 	return ($tmp, $in);
     } elsif ($in =~ s/^0x([[:xdigit:]]+)//) {
+	# Tracees can print 64-bit addresses even on 32-bit hosts.
+	no warnings 'portable';
 	return (hex $1, $in);
     } elsif ($in =~ s/^(\d+)//) {
 	return (int $1, $in);
@@ -180,6 +182,8 @@ sub parseargs {
 	    defined $tmp or return undef;
 	    push @args, $tmp;
 	}
+	# Skip a comment after the argument, e.g. "/* 23 vars */".
+	$in =~ s,^ /\*.*?\*/,,;
 	unless (length($in) == 0 or $in =~ s/^, //) {
 	    print STDERR "$0: $ARGV: $.: missing comma.\n";
 	    return undef;
@@ -227,8 +231,9 @@ sub handle_trace {
 	push @$seq, ['EXEC', $filename, $argv];
 
 	$pr{$pid_fqname}{seq} = $seq;
-    } elsif ($call eq 'fork' || $call eq 'clone' || $call eq 'vfork') {
-	return if $result == 0;
+    } elsif ($call eq 'fork' || $call eq 'vfork' ||
+	     $call eq 'clone' || $call eq 'clone3') {
+	return if $result !~ /^[1-9][0-9]*$/;
 
 	my $seq = $pr{$pid_fqname}{seq};
 	my $result_fqname= $result . "-" . $time;
@@ -333,6 +338,7 @@ sub display_trace {
     my ($startpid) = @_;
 
     $startpid = (keys %pr)[0];
+    return if not defined $startpid;
     while ($pr{$startpid}{parent}) {
 	$startpid = $pr{$startpid}{parent};
     }

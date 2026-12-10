@@ -4,6 +4,8 @@ Noteworthy changes in release ?.? (????-??-??)
 * Improvements
 
 * Bug fixes
+  * Fixed strace-graph parsing of current strace output, including
+    clone3 calls.
   * Restored compile-time checks of BPF structure field layouts when
     building from a release tarball.
   * configure now requires GNU awk (gawk), even with --disable-mpers.

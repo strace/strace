@@ -1,0 +1,45 @@
+#!/bin/sh
+#
+# Check that strace-graph draws the process tree from strace -f output.
+#
+# Copyright (c) 2026 The strace developers.
+# All rights reserved.
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+. "${srcdir=.}/init.sh"
+
+check_prog perl
+
+graph="$srcdir/../src/strace-graph"
+
+check_graph()
+{
+	perl -w "$graph" "$LOG" > "$OUT" 2>&1 ||
+		fail_ "strace-graph ($1) failed"
+	match_diff "$OUT" "$EXP" "strace-graph: $1"
+}
+
+# Current trace syntax and the older space after the resumed marker.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 10:00:01 clone3({flags=0, exit_signal=SIGCHLD}, 88 <unfinished ...>
+100 10:00:01 <... clone3 resumed>) = 101
+101 10:00:01 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+100 10:00:02 clone(child_stack=NULL, flags=SIGCHLD <unfinished ...>
+100 10:00:02 <... clone resumed> ) = 102
+102 10:00:02 execve("/bin/second", ["second"], 0x7ffc00000000 /* 1 vars */) = 0
+100 10:00:03 clone3({flags=0, exit_signal=SIGCHLD}, 88) = -1 ENOSYS (Function not implemented)
+100 10:00:03 fork() = ? ERESTARTNOINTR (To be restarted)
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100-36000 root
+  +-- 101-36001 first
+  `-- 102-36002 second
+__EOF__
+check_graph "wrong tree for resumed clone calls and failed forks"
+
+# A core-dump summary is valid input even without a timestamp.
+echo '101 +++ killed by SIGSEGV (core dumped) +++' > "$LOG"
+: > "$EXP"
+check_graph "core-dump summary was not recognized"
