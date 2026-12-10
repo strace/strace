@@ -544,6 +544,14 @@ static const nla_decoder_t nlmsgerr_nla_decoders[] = {
 	[NLMSGERR_ATTR_MISS_NEST]	= decode_nla_u32,
 };
 
+static void
+decode_extack_attrs(struct tcb *tcp, kernel_ulong_t addr, unsigned int len)
+{
+	decode_nlattr(tcp, addr, len, nlmsgerr_attrs, "NLMSGERR_ATTR_???",
+		      nlmsgerr_nla_decoders, ARRAY_SIZE(nlmsgerr_nla_decoders),
+		      NULL);
+}
+
 enum {
 	/* NLMSG_ERROR normally embeds a request, not another error. */
 	NLMSG_ERROR_MAX_NESTING = 8
@@ -617,12 +625,7 @@ decode_nlmsgerr(struct tcb *const tcp,
 
 	if (len > attrs_offset) {
 		tprint_array_element_next();
-		decode_nlattr(tcp, addr + attrs_offset,
-			      len - attrs_offset, nlmsgerr_attrs,
-			      "NLMSGERR_ATTR_???",
-			      nlmsgerr_nla_decoders,
-			      ARRAY_SIZE(nlmsgerr_nla_decoders),
-			      NULL);
+		decode_extack_attrs(tcp, addr + attrs_offset, len - attrs_offset);
 		tprint_object_end();
 		tprint_array_end();
 	}
