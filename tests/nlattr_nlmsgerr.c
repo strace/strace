@@ -87,6 +87,85 @@ test_extack(int fd, bool capped, const void *attrs, unsigned int attrs_len,
 	       msg_len, rc);
 }
 
+static void
+test_extack_policy(int fd, bool capped)
+{
+	struct {
+		struct nlattr policy;
+		struct {
+			struct nlattr attr;
+			uint32_t value;
+		} type, byte_order;
+		struct {
+			struct nlattr attr;
+			uint32_t value[2];
+		} max;
+		struct {
+			struct nlattr attr;
+			uint8_t bytes[4];
+		} unknown, short_min;
+		struct {
+			struct nlattr attr;
+			uint32_t value;
+		} offs;
+	} attrs = {
+		.policy = {
+			.nla_len = offsetof(typeof(attrs), offs),
+			.nla_type = NLA_F_NESTED | NLMSGERR_ATTR_POLICY,
+		},
+		.type = {
+			.attr = { NLA_HDRLEN + 4, NL_POLICY_TYPE_ATTR_TYPE },
+			.value = NL_ATTR_TYPE_U32,
+		},
+		.byte_order = {
+			.attr = {
+				.nla_len = NLA_HDRLEN + 4,
+				.nla_type = NL_POLICY_TYPE_ATTR_BYTE_ORDER,
+			},
+			.value = NL_POLICY_BYTE_ORDER_BIG_ENDIAN,
+		},
+		.max = {
+			.attr = {
+				.nla_len = NLA_HDRLEN + 8,
+				.nla_type = NL_POLICY_TYPE_ATTR_MAX_VALUE_U,
+			},
+		},
+		.unknown = {
+			.attr = { NLA_HDRLEN + 2, 0x1234 },
+			.bytes = { 0x12, 0x34 },
+		},
+		.short_min = {
+			.attr = {
+				.nla_len = NLA_HDRLEN + 1,
+				.nla_type = NL_POLICY_TYPE_ATTR_MIN_VALUE_U,
+			},
+			.bytes = { 0xab },
+		},
+		.offs = {
+			.attr = { NLA_HDRLEN + 4, NLMSGERR_ATTR_OFFS },
+			.value = NLMSG_HDRLEN,
+		},
+	};
+	const uint64_t max = 65535;
+
+	memcpy(attrs.max.value, &max, sizeof(max));
+	test_extack(fd, capped, &attrs, sizeof(attrs),
+		    "[[{nla_len=48, "
+		    "nla_type=NLA_F_NESTED|NLMSGERR_ATTR_POLICY}, "
+		    "[[{nla_len=8, nla_type=NL_POLICY_TYPE_ATTR_TYPE}, "
+		    "NL_ATTR_TYPE_U32], "
+		    "[{nla_len=8, nla_type=NL_POLICY_TYPE_ATTR_BYTE_ORDER}, "
+		    "NL_POLICY_BYTE_ORDER_BIG_ENDIAN], "
+		    "[{nla_len=12, nla_type=NL_POLICY_TYPE_ATTR_MAX_VALUE_U}, "
+		    "65535], "
+		    "[{nla_len=6, "
+		    "nla_type=0x1234 /* NL_POLICY_TYPE_ATTR_??? */}, "
+		    "\"\\x12\\x34\"], "
+		    "[{nla_len=5, nla_type=NL_POLICY_TYPE_ATTR_MIN_VALUE_U}, "
+		    "\"\\xab\"]]], "
+		    "[{nla_len=8, nla_type=NLMSGERR_ATTR_OFFS}, 16]]");
+}
+
 int
 main(void)
 {
@@ -116,6 +195,9 @@ main(void)
 	};
 	test_extack(fd, false, &ack_msg, sizeof(ack_msg),
 		    "[{nla_len=8, nla_type=NLMSGERR_ATTR_MSG}, \"bad\"]");
+
+	test_extack_policy(fd, true);
+	test_extack_policy(fd, false);
 
 	printf("+++ exited with 0 +++\n");
 	return 0;
