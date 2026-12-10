@@ -31,6 +31,8 @@ Noteworthy changes in release ?.? (????-??-??)
     SCM_*, SECCOMP_*, SO_*, and V4L2_* constants.
 
 * Bug fixes
+  * Fixed strace-graph for traces without timestamps, for the current format
+    of resumed calls and execve arguments, and for clone3.
   * Fixed decoding of Netlink messages split across multiple iovec buffers.
   * Fixed a tracing failure during process termination caused by mistaking
     an unavailable signal-delivery-stop for a group-stop.
