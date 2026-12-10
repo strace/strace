@@ -13,13 +13,14 @@
 
 #ifdef HAVE_SYS_XATTR_H
 
+# include <errno.h>
 # include <stdio.h>
 # include <stdlib.h>
 # include <string.h>
 # include <unistd.h>
 # include <sys/xattr.h>
 # include <netinet/in.h>
-# include "netlink.h"
+# include "test_netlink.h"
 # include <linux/sock_diag.h>
 # include <linux/netlink_diag.h>
 # include "xmalloc.h"
@@ -491,6 +492,19 @@ test_nlmsg_done(const int fd)
 }
 
 static void
+test_done_extack(const int fd)
+{
+	static const int32_t error = -EINVAL;
+	void *const end = midtail_alloc(NLMSG_HDRLEN, 64);
+
+	TEST_NETLINK(fd, end, NLMSG_DONE, NLM_F_MULTI|NLM_F_ACK_TLVS,
+		     sizeof(error), &error, sizeof(error), printf("%d", error));
+	TEST_NETLINK_(fd, end, NLMSG_DONE, "NLMSG_DONE", NLM_F_CAPPED,
+		      "0x100 /* NLM_F_??? */",
+		      sizeof(error), &error, sizeof(error), printf("%d", error));
+}
+
+static void
 test_ack_flags(const int fd)
 {
 	long rc;
@@ -917,6 +931,7 @@ int main(void)
 	test_nlmsgerr(fd);
 	test_nlmsgerr_nesting(fd);
 	test_nlmsg_done(fd);
+	test_done_extack(fd);
 	test_ack_flags(fd);
 	test_split_iov(fd);
 	test_split_iov_recvmsg();

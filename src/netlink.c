@@ -28,6 +28,7 @@
 #include <linux/netfilter/nfnetlink_osf.h>
 #include "xlat/netlink_ack_flags.h"
 #include "xlat/netlink_delete_flags.h"
+#include "xlat/netlink_done_flags.h"
 #include "xlat/netlink_flags.h"
 #include "xlat/netlink_get_flags.h"
 #include "xlat/netlink_new_flags.h"
@@ -475,6 +476,8 @@ decode_nlmsg_flags(const uint16_t flags, const uint16_t type,
 	if (type < NLMSG_MIN_TYPE) {
 		if (type == NLMSG_ERROR)
 			table = netlink_ack_flags;
+		else if (type == NLMSG_DONE)
+			table = netlink_done_flags;
 	} else if (family < ARRAY_SIZE(nlmsg_flags) && nlmsg_flags[family])
 		table = nlmsg_flags[family](type);
 
