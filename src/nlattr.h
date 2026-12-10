@@ -92,6 +92,7 @@ DECL_NLA(be32);
 DECL_NLA(be64);
 DECL_NLA(xval);
 DECL_NLA(flags);
+DECL_NLA(policy);
 DECL_NLA(str);
 DECL_NLA(strn);
 DECL_NLA(fd);
