@@ -634,6 +634,41 @@ decode_nlmsgerr(struct tcb *const tcp,
 	}
 }
 
+static bool
+decode_nlmsg_done(struct tcb *tcp, uint16_t flags, kernel_ulong_t addr,
+		  unsigned int len)
+{
+	struct {
+		int32_t error;
+	} status;
+	const unsigned int status_len = sizeof(status.error);
+
+	if (len < status_len
+	    || (len > status_len && !(flags & NLM_F_ACK_TLVS)))
+		return false;
+
+	if (umove_or_printaddr(tcp, addr, &status.error))
+		return true;
+
+	const bool has_attrs = len > status_len;
+	if (has_attrs) {
+		tprint_array_begin();
+		tprint_object_begin();
+	}
+
+	tprint_struct_begin();
+	PRINT_FIELD_ERR_D(status, error);
+	tprint_struct_end();
+
+	if (has_attrs) {
+		tprint_array_element_next();
+		decode_extack_attrs(tcp, addr + status_len, len - status_len);
+		tprint_object_end();
+		tprint_array_end();
+	}
+	return true;
+}
+
 static const netlink_decoder_t netlink_decoders[] = {
 	[NETLINK_CRYPTO] = decode_netlink_crypto,
 	[NETLINK_GENERIC] = decode_netlink_generic,
@@ -676,13 +711,9 @@ decode_payload(struct tcb *const tcp,
 		return;
 	}
 
-	if (nlmsghdr->nlmsg_type == NLMSG_DONE && len == sizeof(int)) {
-		int num;
-
-		if (!umove_or_printaddr(tcp, addr, &num))
-			PRINT_VAL_D(num);
+	if (nlmsghdr->nlmsg_type == NLMSG_DONE
+	    && decode_nlmsg_done(tcp, nlmsghdr->nlmsg_flags, addr, len))
 		return;
-	}
 
 	printstr_ex(tcp, addr, len, QUOTE_FORCE_HEX);
 }

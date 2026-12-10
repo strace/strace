@@ -21,6 +21,8 @@ Noteworthy changes in release ?.? (????-??-??)
   * Implemented decoding of NLMSGERR_ATTR_POLICY in Netlink extended ACKs.
   * Implemented decoding of missing-attribute diagnostics in Netlink
     extended ACKs.
+  * Implemented symbolic status and extended ACK decoding in NLMSG_DONE
+    messages.
   * Implemented decoding of the IFLA_PACING_OFFLOAD Netlink attribute.
   * Implemented decoding of link-layer multicast addresses in AF_PACKET
     RTM_GETMULTICAST messages.

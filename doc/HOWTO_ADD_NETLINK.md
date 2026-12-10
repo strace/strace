@@ -11,7 +11,7 @@ of netlink messages for a specific protocol family. The decoder is
 - Printing the netlink message header (`struct nlmsghdr`)
 - Determining the netlink protocol family
 - Handling `NLMSG_ERROR` messages
-- Handling `NLMSG_DONE` messages (framework handles integer payload)
+- Handling standard `NLMSG_DONE` status and extended ACK payloads
 
 These are handled automatically by the netlink framework in
 `src/netlink.c` before your decoder is called. Your decoder's sole job
@@ -76,10 +76,13 @@ the syscall arguments.
 
 4. **`decode_payload()`** handles:
    - `NLMSG_ERROR` — calls `decode_nlmsgerr()`
-   - `NLMSG_DONE` with `len == sizeof(int)` — prints the integer
    - For `nlmsg_type >= NLMSG_MIN_TYPE` or `nlmsg_type == NLMSG_DONE` —
-     dispatches to `netlink_decoders[family]`
-   - If decoder returns `false` or doesn't exist — hex dumps payload
+     dispatches to `netlink_decoders[family]` if available
+   - If a family decoder did not handle `NLMSG_DONE` — prints the status
+     as `{error=...}`, naming known negative errno values, and decodes
+     extended ACK attributes when `NLM_F_ACK_TLVS` is set and trailing bytes
+     are present
+   - Otherwise, if no decoder handled the payload — hex dumps it
 
 ### Three Dispatch Arrays
 

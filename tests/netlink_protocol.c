@@ -443,7 +443,7 @@ static void
 test_nlmsg_done(const int fd)
 {
 	struct nlmsghdr *nlh;
-	const int num = 0xfacefeed;
+	const int32_t num = -EINVAL;
 	void *const nlh0 = midtail_alloc(NLMSG_HDRLEN, sizeof(num));
 	long rc;
 
@@ -486,22 +486,111 @@ test_nlmsg_done(const int fd)
 
 	rc = sendto(fd, nlh, nlh->nlmsg_len, MSG_DONTWAIT, NULL, 0);
 	printf("sendto(%d, [{nlmsg_len=%u, nlmsg_type=NLMSG_DONE"
-	       ", nlmsg_flags=NLM_F_MULTI, nlmsg_seq=0, nlmsg_pid=0}, %d]"
+	       ", nlmsg_flags=NLM_F_MULTI, nlmsg_seq=0, nlmsg_pid=0}, "
+	       "{error=-EINVAL}]"
 	       ", %u, MSG_DONTWAIT, NULL, 0) = %s\n",
-	       fd, nlh->nlmsg_len, num, nlh->nlmsg_len, sprintrc(rc));
+	       fd, nlh->nlmsg_len, nlh->nlmsg_len, sprintrc(rc));
 }
 
 static void
 test_done_extack(const int fd)
 {
+	static const struct {
+		int32_t status;
+		struct nlattr msg;
+		char text[4];
+	} warning = { 0, { 8, NLMSGERR_ATTR_MSG }, "bad" };
 	static const int32_t error = -EINVAL;
 	void *const end = midtail_alloc(NLMSG_HDRLEN, 64);
 
 	TEST_NETLINK(fd, end, NLMSG_DONE, NLM_F_MULTI|NLM_F_ACK_TLVS,
-		     sizeof(error), &error, sizeof(error), printf("%d", error));
+		     sizeof(error), &error, sizeof(error),
+		     printf("{error=-EINVAL}"));
+	TEST_NETLINK(fd, end, NLMSG_DONE, NLM_F_MULTI|NLM_F_ACK_TLVS,
+		     sizeof(warning.status), &warning, sizeof(warning.status),
+		     printf("{error=0}"));
+	TEST_NETLINK(fd, end, NLMSG_DONE, NLM_F_MULTI|NLM_F_ACK_TLVS,
+		     sizeof(warning), &warning, 0,
+		     printf("%p", NLMSG_DATA(TEST_NETLINK_nlh)));
+	TEST_NETLINK(fd, end, NLMSG_DONE, NLM_F_MULTI|NLM_F_ACK_TLVS,
+		     2, &warning, 2, printf("\"\\x00\\x00\""));
+	TEST_NETLINK(fd, end, NLMSG_DONE, NLM_F_MULTI|NLM_F_ACK_TLVS,
+		     sizeof(warning), &warning, sizeof(warning),
+		     printf("[{error=0}, "
+			    "[{nla_len=8, nla_type=NLMSGERR_ATTR_MSG}, \"bad\"]]"));
+	TEST_NETLINK(fd, end, NLMSG_DONE, NLM_F_MULTI|NLM_F_ACK_TLVS,
+		     5, &warning, 5,
+		     printf("[{error=0}, ");
+		     print_quoted_hex((const char *) &warning.msg, 1);
+		     printf("]"));
+	TEST_NETLINK(fd, end, NLMSG_DONE, NLM_F_MULTI, 5, &warning, 5,
+		     print_quoted_hex(&warning, 5));
 	TEST_NETLINK_(fd, end, NLMSG_DONE, "NLMSG_DONE", NLM_F_CAPPED,
-		      "0x100 /* NLM_F_??? */",
-		      sizeof(error), &error, sizeof(error), printf("%d", error));
+		      "0x100 /* NLM_F_??? */", 4, &warning, 4,
+		      printf("{error=0}"));
+
+	static const struct {
+		int32_t status;
+		struct nlattr policy;
+		struct nlattr type;
+		uint32_t value;
+		struct nlattr miss_type;
+		uint32_t attr_id;
+		struct nlattr miss_nest;
+		uint32_t offset;
+		struct nlattr unknown;
+		char data[4];
+	} failure = {
+		-EINVAL,
+		{ 12, NLA_F_NESTED | NLMSGERR_ATTR_POLICY },
+		{ 8, NL_POLICY_TYPE_ATTR_TYPE }, NL_ATTR_TYPE_U32,
+		{ 8, NLMSGERR_ATTR_MISS_TYPE }, 257,
+		{ 8, NLMSGERR_ATTR_MISS_NEST }, 32,
+		{ 5, 0x1234 }, "\xab",
+	};
+	TEST_NETLINK(fd, end, NLMSG_DONE, NLM_F_MULTI|NLM_F_ACK_TLVS,
+		     sizeof(failure), &failure, sizeof(failure),
+		     printf("[{error=-EINVAL}, "
+			    "[[{nla_len=12, "
+			    "nla_type=NLA_F_NESTED|NLMSGERR_ATTR_POLICY}, "
+			    "[{nla_len=8, nla_type=NL_POLICY_TYPE_ATTR_TYPE}, "
+			    "NL_ATTR_TYPE_U32]], "
+			    "[{nla_len=8, nla_type=NLMSGERR_ATTR_MISS_TYPE}, "
+			    "257], "
+			    "[{nla_len=8, nla_type=NLMSGERR_ATTR_MISS_NEST}, "
+			    "32], [{nla_len=5, "
+			    "nla_type=0x1234 /* NLMSGERR_ATTR_??? */}, "
+			    "\"\\xab\"]]]"));
+
+	static const struct {
+		struct nlmsghdr done;
+		int32_t status;
+		struct nlattr offs;
+		struct nlmsghdr noop;
+	} datagram = {
+		{ NLMSG_HDRLEN + 8, NLMSG_DONE, NLM_F_ACK_TLVS, 0, 0 },
+		-EINVAL,
+		{ 8, NLMSGERR_ATTR_OFFS },
+		{ NLMSG_HDRLEN, NLMSG_NOOP, 0, 0, 0 },
+	};
+	long rc = sendto(fd, &datagram, sizeof(datagram), MSG_DONTWAIT, NULL, 0);
+	printf("sendto(%d, [[{nlmsg_len=%u, nlmsg_type=NLMSG_DONE, "
+	       "nlmsg_flags=NLM_F_ACK_TLVS, nlmsg_seq=0, nlmsg_pid=0}, "
+	       "[{error=-EINVAL}, {nla_len=8, nla_type=NLMSGERR_ATTR_OFFS}]], "
+	       "{nlmsg_len=%u, nlmsg_type=NLMSG_NOOP, nlmsg_flags=0, "
+	       "nlmsg_seq=0, nlmsg_pid=0}], %zu, MSG_DONTWAIT, NULL, 0) = %s\n",
+	       fd, datagram.done.nlmsg_len, datagram.noop.nlmsg_len,
+	       sizeof(datagram), sprintrc(rc));
+
+	const struct nlmsghdr empty = {
+		.nlmsg_len = NLMSG_HDRLEN, .nlmsg_type = NLMSG_DONE,
+		.nlmsg_flags = NLM_F_ACK_TLVS,
+	};
+	rc = sendto(fd, &empty, sizeof(empty), MSG_DONTWAIT, NULL, 0);
+	printf("sendto(%d, {nlmsg_len=%u, nlmsg_type=NLMSG_DONE, "
+	       "nlmsg_flags=NLM_F_ACK_TLVS, nlmsg_seq=0, nlmsg_pid=0}, "
+	       "%zu, MSG_DONTWAIT, NULL, 0) = %s\n",
+	       fd, empty.nlmsg_len, sizeof(empty), sprintrc(rc));
 }
 
 static void

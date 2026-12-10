@@ -768,7 +768,7 @@ test_nlmsg_done(const int fd)
 
 	TEST_NETLINK(fd, nlh0, NLMSG_DONE, NLM_F_REQUEST,
 		     sizeof(num), &num, sizeof(num),
-		     printf("%d", num));
+		     printf("{error=%d}", num));
 }
 
 int
