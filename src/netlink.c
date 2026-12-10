@@ -591,7 +591,11 @@ decode_nlmsgerr(struct tcb *const tcp,
 	const unsigned int payload =
 		MIN(len, capped ? sizeof(err.msg) : nlmsg_len);
 
-	if (len > payload) {
+	/* The echoed request is padded to alignment before the attributes. */
+	const unsigned int padding = -payload & (NLMSG_ALIGNTO - 1);
+	const unsigned int attrs_offset = payload + MIN(len - payload, padding);
+
+	if (len > attrs_offset) {
 		tprint_array_begin();
 		tprint_object_begin();
 	}
@@ -608,10 +612,10 @@ decode_nlmsgerr(struct tcb *const tcp,
 
 	tprint_struct_end();
 
-	if (len > payload) {
+	if (len > attrs_offset) {
 		tprint_array_element_next();
-		decode_nlattr(tcp, addr + payload,
-			      len - payload, nlmsgerr_attrs,
+		decode_nlattr(tcp, addr + attrs_offset,
+			      len - attrs_offset, nlmsgerr_attrs,
 			      "NLMSGERR_ATTR_???",
 			      nlmsgerr_nla_decoders,
 			      ARRAY_SIZE(nlmsgerr_nla_decoders),

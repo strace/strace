@@ -32,6 +32,7 @@ Noteworthy changes in release ?.? (????-??-??)
 
 * Bug fixes
   * Fixed decoding of Netlink messages split across multiple iovec buffers.
+  * Fixed decoding of Netlink extended ACK attributes after a padded request.
   * Fixed a tracing failure during process termination caused by mistaking
     an unavailable signal-delivery-stop for a group-stop.
   * Fixed -yy PTY endpoint annotations for file descriptors belonging to another
