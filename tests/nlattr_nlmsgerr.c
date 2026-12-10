@@ -166,6 +166,41 @@ test_extack_policy(int fd, bool capped)
 		    "[{nla_len=8, nla_type=NLMSGERR_ATTR_OFFS}, 16]]");
 }
 
+static void
+test_extack_missing(int fd)
+{
+	struct {
+		struct nlattr type;
+		uint32_t type_id;
+		struct nlattr nest;
+		uint32_t offset;
+		struct nlattr msg;
+		char text[4];
+	} attrs = {
+		.type = { 8, NLMSGERR_ATTR_MISS_TYPE },
+		.type_id = 257,
+		.nest = { 8, NLMSGERR_ATTR_MISS_NEST },
+		.offset = 32,
+		.msg = { 8, NLMSGERR_ATTR_MSG },
+		.text = "bad",
+	};
+	test_extack(fd, true, &attrs, offsetof(typeof(attrs), nest),
+		    "[{nla_len=8, nla_type=NLMSGERR_ATTR_MISS_TYPE}, 257]");
+	test_extack(fd, false, &attrs, sizeof(attrs),
+		    "[[{nla_len=8, nla_type=NLMSGERR_ATTR_MISS_TYPE}, 257], "
+		    "[{nla_len=8, nla_type=NLMSGERR_ATTR_MISS_NEST}, 32], "
+		    "[{nla_len=8, nla_type=NLMSGERR_ATTR_MSG}, \"bad\"]]");
+
+	typeof(attrs) short_attrs = attrs;
+	short_attrs.type.nla_len = short_attrs.nest.nla_len = 5;
+	memset(&short_attrs.type_id, 0xab, sizeof(short_attrs.type_id));
+	memset(&short_attrs.offset, 0xcd, sizeof(short_attrs.offset));
+	test_extack(fd, true, &short_attrs, sizeof(short_attrs),
+		    "[[{nla_len=5, nla_type=NLMSGERR_ATTR_MISS_TYPE}, \"\\xab\"], "
+		    "[{nla_len=5, nla_type=NLMSGERR_ATTR_MISS_NEST}, \"\\xcd\"], "
+		    "[{nla_len=8, nla_type=NLMSGERR_ATTR_MSG}, \"bad\"]]");
+}
+
 int
 main(void)
 {
@@ -198,6 +233,7 @@ main(void)
 
 	test_extack_policy(fd, true);
 	test_extack_policy(fd, false);
+	test_extack_missing(fd);
 
 	printf("+++ exited with 0 +++\n");
 	return 0;

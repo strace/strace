@@ -536,10 +536,12 @@ decode_nlmsgerr_attr_cookie(struct tcb *const tcp,
 }
 
 static const nla_decoder_t nlmsgerr_nla_decoders[] = {
-	[NLMSGERR_ATTR_MSG]	= decode_nla_str,
-	[NLMSGERR_ATTR_OFFS]	= decode_nla_u32,
-	[NLMSGERR_ATTR_COOKIE]	= decode_nlmsgerr_attr_cookie,
-	[NLMSGERR_ATTR_POLICY]	= decode_nla_policy,
+	[NLMSGERR_ATTR_MSG]		= decode_nla_str,
+	[NLMSGERR_ATTR_OFFS]		= decode_nla_u32,
+	[NLMSGERR_ATTR_COOKIE]		= decode_nlmsgerr_attr_cookie,
+	[NLMSGERR_ATTR_POLICY]		= decode_nla_policy,
+	[NLMSGERR_ATTR_MISS_TYPE]	= decode_nla_u32,
+	[NLMSGERR_ATTR_MISS_NEST]	= decode_nla_u32,
 };
 
 enum {
