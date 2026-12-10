@@ -153,9 +153,10 @@ validation using static_assert.  Sets xlat type to `XT_SORTED`.
 
 ### `#value_indexed`
 
-Marks xlat table as indexed by value (direct array access).  Constants must
-have sequential numeric values starting from 0.  Sets xlat type to
-`XT_INDEXED`.
+Marks xlat table as indexed by value (direct array access).  Use it for
+dense enums with consecutive values starting at 0 or 1.  A one-based enum
+leaves index 0 empty.  Do not use it for flag tables or sparse enum subsets.
+Sets xlat type to `XT_INDEXED`.
 
 ### `#val_type <type>`
 
@@ -261,7 +262,7 @@ preprocessor directives in generated code.
 
 - Direct array indexing by value
 - Fastest lookup
-- Values must be sequential 0, 1, 2, ...
+- Suited to consecutive values starting at 0 or 1
 
 ## Common Patterns and Examples
 
@@ -306,7 +307,7 @@ src/xlat/watchdog_ioctl_cmds.in
 - Use `#unconditional` only when all constants are available in the
   headers included by the decoder
 - Use `#sorted` for large tables (>20 entries) to enable binary search
-- Use `#value_indexed` only when values are truly sequential
+- Check numeric values in the UAPI headers before choosing `#value_indexed`
 - Use `#enum` to generate autoconf checks for portability
 - Add comments to explain unusual constants or historical changes
 - Maintain consistent ordering within files

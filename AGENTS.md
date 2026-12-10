@@ -78,12 +78,13 @@ See `CONTRIBUTING.md` for the full style guide.
 
 ## Development Workflow
 
-For adding syscalls, ioctls, or netlink decoders,
-follow the relevant HOWTO guide in `doc/`:
+Follow the relevant guide in `doc/`:
 
 - **New syscall**: `doc/HOWTO_ADD_SYSCALL.md`
 - **New ioctl decoder**: `doc/HOWTO_ADD_IOCTL.md`
 - **New netlink decoder**: `doc/HOWTO_ADD_NETLINK.md`
+- **New xlat tables**: Read [doc/README-xlat.md](doc/README-xlat.md) and check
+  the UAPI values before choosing a lookup mode.
 - **Xlat updates**: `doc/HOWTO_UPDATE_XLAT_AFTER_UAPI.md`
 - **Writing tests**: `doc/HOWTO_TEST.md`
 

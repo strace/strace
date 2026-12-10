@@ -211,7 +211,8 @@ CONSTANT_NAME2   0x02
 - `#unconditional` - Include constants without conditional compilation.
   Explicit fallback values are permitted and checked against definitions
   in the included headers unless `#nocheckval` is specified.
-- `#value_indexed` - Values are indexed (0, 1, 2, ...)
+- `#value_indexed` - Use direct indexing for dense enums starting at 0 or 1;
+  see [README-xlat.md](README-xlat.md#value_indexed).
 - `#val_type uint64_t` - Specify value type. Required for 64-bit xlat
   values to be properly decoded symbolically (e.g., when using
   `printxval64()`).
