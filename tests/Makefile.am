@@ -758,6 +758,7 @@ MISC_TESTS = \
 	strace-c.test \
 	strace-cw.test \
 	strace-ff.test \
+	strace-graph.test \
 	strace-log-merge-error.test \
 	strace-log-merge-suffix.test \
 	strace-p-Y-p.test \

@@ -1,0 +1,31 @@
+#!/bin/sh
+#
+# Check that strace-graph draws the process tree from strace -f output,
+# with and without timestamps.
+#
+# Copyright (c) 2026 The strace developers.
+# All rights reserved.
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+. "${srcdir=.}/init.sh"
+
+check_prog perl
+check_prog grep
+
+graph="$srcdir/../src/strace-graph"
+
+for opt in '' -t -tt -ttt; do
+for q in -q -qq; do
+	run_strace -f $q $opt sh -c '/bin/true & /bin/true; wait'
+	perl -w "$graph" "$LOG" > "$OUT" 2> "$EXP" ||
+		fail_ "strace-graph $q $opt failed"
+	[ ! -s "$EXP" ] ||
+		dump_log_and_fail_with "strace-graph $q $opt printed warnings: $(cat "$EXP")"
+	grep -E -q '^ (\[[0-9.]+\] )?[0-9]+(-[0-9.]+)? sh -c ' "$OUT" ||
+		dump_log_and_fail_with "strace-graph $q $opt: no sh -c root: $(cat "$OUT")"
+	n=$(grep -E -c '^  [+`]-- (\[[0-9.]+\] )?[0-9]+(-[0-9.]+)? true\(/bin/true\)$' "$OUT")
+	[ "$n" = 2 ] ||
+		dump_log_and_fail_with "strace-graph $q $opt: expected 2 children of sh, got $n: $(cat "$OUT")"
+done
+done
