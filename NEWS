@@ -47,6 +47,7 @@ Noteworthy changes in release ?.? (????-??-??)
     and inheriting a seccomp filter without a tracer.
   * Fixed syscall identification when attaching to Alpha tracees.
   * Fixed scaling of fractional seconds in clock tick comments.
+  * Fixed builds with older termcap headers.
 
 Noteworthy changes in release 7.3 (2026-10-22)
 ==============================================

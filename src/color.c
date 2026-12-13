@@ -167,7 +167,10 @@ is_no_color(void)
 		return true;
 
 #ifdef HAVE_TGETNUM
-	return tgetent(NULL, term) <= 0 || tgetnum("Co") < 8;
+	/* Older termcap headers declare tgetnum with a char * parameter. */
+	char colors_cap[] = "Co";
+
+	return tgetent(NULL, term) <= 0 || tgetnum(colors_cap) < 8;
 #else
 	return !strcasecmp(term, "dumb") ||
 	       !strcasecmp(term, "unknown");
