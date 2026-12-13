@@ -34,6 +34,7 @@ Noteworthy changes in release ?.? (????-??-??)
   * Updated lists of AUDIT_*, CLOSE_RANGE_*, ETHTOOL_*, IFA_*, IFLA_*, IORING_*,
     KEY_*, KVM_*, LANDLOCK_*, NL80211_*, NL_POLICY_*, OPEN_TREE_*, PERF_*,
     SCM_*, SECCOMP_*, SO_*, and V4L2_* constants.
+  * Updated lists of ioctl commands from Linux 7.4.
 
 * Bug fixes
   * Fixed decoding of Netlink messages split across multiple iovec buffers.
