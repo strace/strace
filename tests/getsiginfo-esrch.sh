@@ -65,7 +65,7 @@ wait "$runner_pid" || {
 	dump_log_and_fail_with 'tracer did not terminate with SIGKILL'
 }
 
-printf '%s +++ killed by SIGKILL +++\n' "$tracee_pid" > "$EXP"
+printf '%-5s +++ killed by SIGKILL +++\n' "$tracee_pid" > "$EXP"
 tracee_pid=
 match_diff "$LOG" "$EXP" 'unexpected signal or group-stop output'
 match_diff "$LOG.err" /dev/null 'unexpected tracer diagnostics'
