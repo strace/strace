@@ -402,9 +402,11 @@ Add to `tests/gen_tests.in`:
   space before the `=` sign
 - Run the test and compare output to determine the correct value
 
-Register each compiled test program in `tests/pure_executables.list` if it
-is safe to run concurrently, or in `check_PROGRAMS` in `tests/Makefile.am`
-otherwise. Generated tests need no separate `.test` registration.
+Register a compiled test program in `tests/pure_executables.list` only if
+it is safe to run concurrently without arguments or special setup.
+Otherwise, add it directly to `check_PROGRAMS` in `tests/Makefile.am`.
+See [Test Program Registration](HOWTO_TEST.md#test-program-registration-check_programs-and-pure_executableslist).
+Generated tests need no separate `.test` registration.
 
 Add executable names to `tests/.gitignore` if not already ignored:
 ```
@@ -413,7 +415,8 @@ Add executable names to `tests/.gitignore` if not already ignored:
 <syscall_name>-success
 ```
 
-For concurrently safe programs, add to `tests/pure_executables.list`:
+For programs that meet the requirements above, add to
+`tests/pure_executables.list`:
 ```
 <syscall_name>
 <syscall_name>-P
@@ -560,7 +563,8 @@ For special cases, you may need to define custom print macros:
 - [ ] Update `Makefile.am` (if creating new source file)
 - [ ] Update `NEWS` (or update existing entry if part of family)
 - [ ] Write test file(s)
-- [ ] Register tests in `gen_tests.in`, `.gitignore`, `pure_executables.list`
+- [ ] Register tests in `gen_tests.in` and `.gitignore`, and programs in
+      `pure_executables.list` or `check_PROGRAMS` as appropriate
 - [ ] Test the implementation
 - [ ] Commit with message: "Implement decoding of <syscall_name> syscall"
 

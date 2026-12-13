@@ -15,6 +15,21 @@ Tests are designed to be deterministic and self-contained. Most test
 programs print their own expected output to stdout, which the test
 framework compares against strace's actual log output.
 
+## Before Writing or Changing a Test
+
+Find an existing test for the same decoder or a similar one. Follow it
+from the fixture source through `tests/gen_tests.in`, the runner it uses,
+and its build and ignore registrations. Reuse that pattern rather than
+adding a new harness unless the existing one cannot cover the behavior.
+For subsystem-specific conventions, see the relevant HOWTO, such as
+[Testing Netlink Decoders](HOWTO_ADD_NETLINK.md#testing-netlink-decoders).
+
+Review the test structure separately from its results. Check that each
+output mode reports independently, that helpers are registered according
+to how they are used, and that unrelated tests can still run. Then run the
+named variants and `make check`. A skipped variant does not verify its
+expected output.
+
 ## Test File Types
 
 ### .c files (test programs)
@@ -51,6 +66,14 @@ Example: `tests/ioctl.test`
 
 These tests are registered in `tests/Makefile.am` in either the
 `DECODER_TESTS` or `MISC_TESTS` lists.
+
+### .sh files (sourced helpers)
+
+A new script that only supports other tests and is not run as a test
+itself uses `.sh`. Register shared runners in `check_SCRIPTS` in
+`tests/Makefile.am`, not in `check_DATA` or the standalone test lists.
+Generated tests can source these helpers using `+helper.sh` in
+`tests/gen_tests.in`.
 
 ### .expected files
 
@@ -101,6 +124,13 @@ includes the main test:
 The main test file (e.g., `bpf.c`) uses `#ifdef VERBOSE`, `#ifdef
 PATH_TRACING`, or `#ifdef INJECT_RETVAL` to conditionally adjust its
 output for the variant.
+
+Use separate compiled variants for fixed choices such as the protocol
+family or xlat output mode. Have each variant define its configuration
+before including the common source, rather than passing the choice to a
+single executable at runtime. Keep fixtures that differ by protocol family
+in their own source files and put shared code in the included source. List
+sources used only through `#include` in `EXTRA_DIST` in `tests/Makefile.am`.
 
 This pattern is used by hundreds of test variants throughout the test
 suite.
@@ -172,8 +202,9 @@ set -- -a27
 . "${srcdir=.}/arch_prctl.sh"
 ```
 
-The script receives arguments via `$@`. Both `.sh` helper scripts and
-`.test` files can be used.
+The script receives arguments via `$@`. Both `.sh` helpers and existing
+standalone `.test` scripts can be sourced, but use `.sh` for a new script
+that only serves as a helper.
 
 ### Injection Tests (Pattern 3)
 
@@ -563,40 +594,44 @@ Register in `gen_tests.in`:
 bpf-success -einject=bpf:retval=42 -etrace=bpf -a20
 ```
 
-### Output Format Tests (-Xraw, -Xverbose / XLAT_RAW, XLAT_VERBOSE)
+### Xlat Output Format Tests (-Xabbrev, -Xraw, -Xverbose)
 
-The `XLAT_RAW` and `XLAT_VERBOSE` preprocessor macros control xlat output
-format testing.
+Register each xlat mode as a separate test in `tests/gen_tests.in` so
+failures and skips are reported independently. Run strace once per test
+with the matching `-X` option. Set the expected mode at compile time in
+the test executable using `XLAT_RAW` or `XLAT_VERBOSE`, not by passing
+the `-X` option to the executable.
 
-**tests/bpf-Xabbrev.c**:
+**`tests/clone3-Xabbrev.c`**:
 ```c
 /* No XLAT defines — this is the default/abbreviated mode */
-#include "bpf.c"
+#include "clone3.c"
 ```
 
-**tests/bpf-Xraw.c**:
+**`tests/clone3-Xraw.c`**:
 ```c
 #define XLAT_RAW 1
-#include "bpf.c"
+#include "clone3.c"
 ```
 
-**tests/bpf-Xverbose.c**:
+**`tests/clone3-Xverbose.c`**:
 ```c
 #define XLAT_VERBOSE 1
-#include "bpf.c"
+#include "clone3.c"
 ```
 
 The main test uses the `XLAT_KNOWN()`, `XLAT_UNKNOWN()`, and related
-macros to print different output based on the mode:
+macros to print expected output for the selected mode. For example:
 
 ```c
-printf("bpf(BPF_MAP_CREATE" XLAT_FMT ", ...) = ...\n",
-       XLAT_ARGS(BPF_MAP_CREATE));
+printf("exit_signal=" XLAT_FMT_U, XLAT_ARGS_U(SIGCHLD));
 ```
 
-In raw mode: `bpf(0x0, ...)`
-In verbose mode: `bpf(0x0 /* BPF_MAP_CREATE */, ...)`
-In abbreviated mode: `bpf(BPF_MAP_CREATE, ...)`
+Run the same fixtures in every xlat variant of a test. Use the mode to
+change the expected spelling, not to replace nested or reply cases with
+a scalar-only check. Compare the decoded values as well as their symbolic
+or numeric spelling: checking only that names disappear in raw mode may
+also pass when the decoder falls back to dumping bytes.
 
 ## Test Framework Shell Helpers
 
@@ -627,6 +662,8 @@ run_strace [strace_args...] [program] [program_args...]
 
 Runs strace with `-o $LOG` and the given arguments. Writes strace output
 to the `$LOG` file. Fails the test if strace exits with non-zero.
+For decoder tests, use `run_prog` first so an unsupported fixture can
+report a skip before it is traced.
 
 Example:
 ```bash
@@ -650,17 +687,19 @@ For multi-threaded tests with `-ff` (per-thread logs). Runs strace with
 #### run_strace_match_diff()
 
 ```bash
-run_strace_match_diff [strace_args...] [QUIRK:...] [program_args...]
+run_strace_match_diff [strace_args...] [QUIRK:...]
 ```
 
-The workhorse of the test framework. Does:
+Prefer this helper when the fixture prints its expected trace to stdout.
+It does the following:
 
 1. Auto-adds `-e trace=$NAME` if no trace expression is present in the
    args
 2. Processes `QUIRK:` pseudo-arguments (see below)
-3. Runs test program `../$NAME` standalone, captures stdout to `/dev/null`
-4. Runs strace with the given args, capturing test program's stdout to
-   `$EXP`
+3. Calls `run_prog` to run `../$NAME` untraced and check its exit status,
+   discarding stdout. Exit 77 skips the test before tracing.
+4. Calls `run_strace`, capturing the test program's stdout in `$EXP` and
+   the trace in `$LOG`
 5. Filters strace log with sed
 6. Applies `filter_vdso_calls()` to remove spurious vDSO calls on 32-bit
    platforms
@@ -871,12 +910,11 @@ when running `make check`.
 
 **All test programs must appear in one of two places:**
 
-1. **`tests/pure_executables.list`** — Test programs that can be safely
-   invoked concurrently by multiple tests without interfering with each
-   other or with other test executables
+1. **`tests/pure_executables.list`** — Test programs that can be run with
+   no arguments, without special setup, and safely alongside other tests
 
 2. **`check_PROGRAMS` variable in `tests/Makefile.am`** — Test programs
-   that require exclusive execution or have special build requirements
+   that do not meet those conditions or have special build requirements
 
 **The relationship:**
 ```makefile
@@ -888,9 +926,9 @@ where `PURE_EXECUTABLES` is generated from `pure_executables.list`.
 
 **When to use `pure_executables.list`:**
 
-Add your test program here if it can be safely run concurrently by multiple
-tests. "Pure" means safe for concurrent execution, not necessarily
-side-effect-free.
+Add your test program here only if it can be safely run with no arguments
+and without a specific runner's setup, even when other tests run in
+parallel. "Pure" does not necessarily mean side-effect-free.
 
 ```
 my_syscall
@@ -909,16 +947,18 @@ Pure executables should NOT:
   conflicts
 - Spawn processes that interfere with other tests
 
-Programs in this list are used by `test_trace_expr()` for negative
-matching: when testing a trace expression like `-e trace=open`,
+Programs in this list are run without arguments by `test_trace_expr()`
+for negative matching: when testing a trace expression like `-e trace=open`,
 `test_trace_expr()` verifies that syscalls from unrelated programs
 (randomly sampled from `pure_executables.list`) do NOT appear in the
-output. This is why they must be safe for concurrent execution.
+output. A program that requires arguments can therefore break unrelated
+tests even if it is safe to run concurrently.
 
 **When to add directly to `check_PROGRAMS`:**
 
 Add your test program directly to the `check_PROGRAMS` variable in
 `tests/Makefile.am` if it:
+- Requires arguments or setup supplied by a particular runner
 - Requires exclusive execution (cannot run safely in parallel with other
   tests)
 - Requires special build flags or libraries
@@ -980,20 +1020,24 @@ coverage and distcheck jobs enable these optional tests.
 
 ### Run specific test
 
+Run named tests from the regular suite with `make -C tests` from the build
+root after building strace. A top-level `make check TESTS=...` can also pass
+that list to the privileged suite, which does not have those targets.
+
 ```bash
-make -j$(nproc) check TESTS=openat.gen.test
+make -C tests -j$(nproc) check TESTS=openat.gen.test
 ```
 
 ### Run multiple tests
 
 ```bash
-make -j$(nproc) check TESTS='openat.gen.test read.gen.test'
+make -C tests -j$(nproc) check TESTS='openat.gen.test read-write.gen.test'
 ```
 
 ### Verbose output
 
 ```bash
-make -j$(nproc) check VERBOSE=1 TESTS=openat.gen.test
+make -C tests -j$(nproc) check VERBOSE=1 TESTS=openat.gen.test
 ```
 
 Shows test output and strace invocation details.
@@ -1090,27 +1134,32 @@ Shows the difference between expected and actual output.
 
 ### Custom Test Scripts
 
-For complex scenarios, write a `.test` file:
+Use `run_strace_match_diff()` when the standard exact comparison is
+enough. A runner can do a separate prerequisite check first. For example,
+[`tests/netlink_sock_diag.test`](../tests/netlink_sock_diag.test) checks
+socket diagnostics before running the decoder fixture:
 
-```bash
-#!/bin/sh
-. "${srcdir=.}/init.sh"
-
-# Run test program
-run_prog
-
-# Run strace
-run_strace -e trace=mysyscall ../mysyscall
-
-# Custom validation
-check_output() {
-	grep -q "mysyscall(.*) = 0" "$LOG" ||
-		fail_ "mysyscall not found in output"
-}
-check_output
-
-exit 0
+```sh
+run_prog ../netlink_netlink_diag
+run_strace_match_diff -e trace=sendto "$@"
 ```
+
+If a test needs a custom comparison, use the helpers explicitly: run
+the fixture untraced with `run_prog` to check its exit status, run it
+under `run_strace`, then compare the trace with `match_diff`. For
+example, [`tests/net-yy-netlink.test`](../tests/net-yy-netlink.test)
+keeps the fixture's stdout as expected output and filters out startup
+calls before comparing:
+
+```sh
+run_prog > /dev/null
+run_strace -a22 ${opts} -eclose,network $args > "$EXP"
+sed -n '/socket/,$p' < "$LOG" > "$OUT"
+match_diff "$OUT" "$EXP"
+```
+
+For a checked-in expected file, `match_diff` can use its default paths,
+as in [`tests/eventfd.test`](../tests/eventfd.test).
 
 ### Multiple Execution Phases
 

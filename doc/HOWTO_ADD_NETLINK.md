@@ -525,15 +525,13 @@ void name(struct tcb *tcp, const struct genlmsghdr *hdr, \
 
 DECL_GENL_DECODER(decode_your_genl_family);
 
-static const struct genl_family genl_families[] = {
+/* Entry in genl_decoders[]: */
 	{ "your_family_name", decode_your_genl_family, 0 },
-};
-
-/* In decode_netlink_generic: */
-const struct genl_decoder *decoder = lookup_genl_decoder(nlmsghdr->nlmsg_type);
-if (decoder)
-	decoder->decoder(tcp, &ghdr, addr + offset, len - offset);
 ```
+
+Strace takes a snapshot of the Generic Netlink family registry on first
+use. A family registered later may not get its decoder, and reusing a
+family ID can leave the old name and decoder associated with that ID.
 
 See `src/netlink_generic.c`, `src/netlink_nlctrl.c`, and
 `src/netlink_generic.h` for real examples with
@@ -671,9 +669,28 @@ Most netlink tests use this pattern:
 4. Print expected strace output to stdout
 5. Test framework compares strace's actual output with expected output
 
-Tests do **not** use injection. They send real messages to real sockets.
-The messages typically return errors (since they're nonsensical), but
-the test only verifies strace's decoding of the message content.
+**Netlink decoder tests do not use syscall injection.**
+
+Strace decodes the buffer on `sendto()` entry, so a test can send a
+reply-shaped message without depending on the kernel to generate it.
+To keep fixture messages away from kernel command handlers, add `MSG_OOB`:
+Linux rejects it on netlink sockets before dispatching the message. Use
+`sprintrc()` to print the actual syscall result.
+
+For Generic Netlink tests covering several families or xlat modes, build
+separate fixture executables with the family and expected output mode
+selected at compile time. Keep each family's fixtures in its own source
+file and share the probing and sending code. Run the same cases for
+that family in all xlat modes. See
+[Xlat Output Format Tests](HOWTO_TEST.md#xlat-output-format-tests--xabbrev--xraw--xverbose).
+
+Discover the family ID at runtime. A `CTRL_CMD_GETFAMILY` request can load
+the requested family, so complete discovery before strace first looks up
+a Generic Netlink family ID and snapshots the registry. In a test that
+traces only `sendto()`, use `sendmsg()` for discovery in the same process.
+Strace then first consults the registry when decoding a fixture. Skip
+when the family is unavailable or a known environment restriction blocks
+the probe; fail on malformed replies or unexpected errors.
 
 **Example:**
 

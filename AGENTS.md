@@ -86,7 +86,8 @@ Follow the relevant guide in `doc/`:
 - **New xlat tables**: Read [doc/README-xlat.md](doc/README-xlat.md) and check
   the UAPI values before choosing a lookup mode.
 - **Xlat updates**: `doc/HOWTO_UPDATE_XLAT_AFTER_UAPI.md`
-- **Writing tests**: `doc/HOWTO_TEST.md`
+- **Writing or changing tests**: Read [doc/HOWTO_TEST.md](doc/HOWTO_TEST.md)
+  before choosing a test structure.
 
 ## Important Files
 
