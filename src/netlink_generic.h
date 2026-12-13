@@ -12,13 +12,17 @@
 # include <linux/genetlink.h>
 
 # define DECL_NETLINK_GENERIC_DECODER(genl_decode_name)	\
-void							\
+bool							\
 genl_decode_name(struct tcb *tcp,			\
 		 const struct genlmsghdr *hdr,		\
+		 uint16_t flags,				\
 		 kernel_ulong_t addr,			\
 		 unsigned int len)			\
 /* End of DECL_NETLINK_GENERIC_DECODER definition. */
 
 extern DECL_NETLINK_GENERIC_DECODER(decode_nlctrl);
+
+extern void print_genl_header(const struct genlmsghdr *,
+			      const struct xlat *, const char *);
 
 #endif /* !STRACE_NETLINK_GENERIC_H */

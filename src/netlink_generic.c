@@ -9,11 +9,15 @@
 #include "netlink_generic.h"
 #include "nlattr.h"
 
-static
-DECL_NETLINK_GENERIC_DECODER(decode_genl_msg)
+void
+print_genl_header(const struct genlmsghdr *hdr, const struct xlat *cmds,
+		  const char *dflt)
 {
 	tprint_struct_begin();
-	PRINT_FIELD_X(*hdr, cmd);
+	if (cmds)
+		PRINT_FIELD_XVAL(*hdr, cmd, cmds, dflt);
+	else
+		PRINT_FIELD_X(*hdr, cmd);
 	tprint_struct_next();
 	PRINT_FIELD_U(*hdr, version);
 	if (hdr->reserved) {
@@ -21,11 +25,6 @@ DECL_NETLINK_GENERIC_DECODER(decode_genl_msg)
 		PRINT_FIELD_X(*hdr, reserved);
 	}
 	tprint_struct_end();
-
-	if (len > 0) {
-		tprint_array_element_next();
-		decode_nlattr(tcp, addr, len, NULL, NULL, NULL, 0, NULL);
-	}
 }
 
 typedef DECL_NETLINK_GENERIC_DECODER((*netlink_generic_decoder_t));
@@ -62,7 +61,7 @@ lookup_genl_decoder(uint16_t id)
 		}
 	}
 
-        return decode_genl_msg;
+	return NULL;
 }
 
 bool
@@ -81,7 +80,17 @@ decode_netlink_generic(struct tcb *const tcp,
 
 		netlink_generic_decoder_t decoder =
 			lookup_genl_decoder(nlmsghdr->nlmsg_type);
-		decoder(tcp, &h, addr + GENL_HDRLEN, len - GENL_HDRLEN);
+		const kernel_ulong_t attrs = addr + GENL_HDRLEN;
+		const unsigned int attrs_len = len - GENL_HDRLEN;
+		if (!decoder || !decoder(tcp, &h, nlmsghdr->nlmsg_flags,
+					 attrs, attrs_len)) {
+			print_genl_header(&h, NULL, NULL);
+			if (attrs_len) {
+				tprint_array_element_next();
+				decode_nlattr(tcp, attrs, attrs_len,
+					      NULL, NULL, NULL, 0, NULL);
+			}
+		}
 	}
 
 	return true;

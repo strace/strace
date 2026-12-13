@@ -221,15 +221,7 @@ DECL_NLA(ctrl_attr_op_policy)
 
 DECL_NETLINK_GENERIC_DECODER(decode_nlctrl)
 {
-	tprint_struct_begin();
-	PRINT_FIELD_XVAL(*hdr, cmd, genl_ctrl_cmd, "CTRL_CMD_???");
-	tprint_struct_next();
-	PRINT_FIELD_U(*hdr, version);
-	if (hdr->reserved) {
-		tprint_struct_next();
-		PRINT_FIELD_X(*hdr, reserved);
-	}
-	tprint_struct_end();
+	print_genl_header(hdr, genl_ctrl_cmd, "CTRL_CMD_???");
 
 	if (len > 0) {
 		static const nla_decoder_t decoders[] = {
@@ -252,4 +244,5 @@ DECL_NETLINK_GENERIC_DECODER(decode_nlctrl)
 		decode_nlattr(tcp, addr, len, genl_ctrl_attr, "CTRL_ATTR_???",
 			      ARRSZ_PAIR(decoders), &family_names_idx);
 	}
+	return true;
 }

@@ -520,14 +520,20 @@ netlink family IDs:
 
 ```c
 #define DECL_GENL_DECODER(name) \
-void name(struct tcb *tcp, const struct genlmsghdr *hdr, \
-          kernel_ulong_t addr, unsigned int len)
+bool name(struct tcb *tcp, const struct genlmsghdr *hdr, \
+          uint16_t flags, kernel_ulong_t addr, unsigned int len)
 
 DECL_GENL_DECODER(decode_your_genl_family);
 
 /* Entry in genl_decoders[]: */
 	{ "your_family_name", decode_your_genl_family, 0 },
 ```
+
+A Generic Netlink family callback returns `false` without printing anything
+for commands it does not handle. The framework then prints the numeric
+command and raw attributes. Use the current message's `flags`, not syscall
+direction, to distinguish requests from replies when the command spaces
+differ.
 
 Strace takes a snapshot of the Generic Netlink family registry on first
 use. A family registered later may not get its decoder, and reusing a
