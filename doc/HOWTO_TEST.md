@@ -151,8 +151,8 @@ NAME    ARG0    ARGS...
 The `ARG0` field determines which of four code generation patterns
 `gen_tests.sh` uses:
 
-1. **Empty or starts with `-`** (standard strace flags) — generates
-   `run_strace_match_diff $ARG0 $ARGS`
+1. **Empty or starts with `-`, except for Pattern 3** (standard strace
+   flags) — generates `run_strace_match_diff $ARG0 $ARGS`
 2. **Starts with `+`** (delegate to script) — sources the named script
    with arguments
 3. **`-einject=` or `--inject=`** (injection test) — sources
@@ -162,7 +162,8 @@ The `ARG0` field determines which of four code generation patterns
 
 ### Standard Tests (Pattern 1)
 
-Most tests use this pattern. `ARG0` is either empty or begins with `-`.
+Most tests use this pattern. `ARG0` is either empty or begins with `-`
+and does not select the injection pattern.
 
 **Bare test name** (no extra strace flags):
 ```
@@ -489,7 +490,7 @@ void perror_msg_and_fail(const char *fmt, ...);
 
 **Errno/signal name conversion**:
 ```c
-const char *errno2name(void);     /* Returns "ENOENT", etc. */
+const char *errno2name(int errnum); /* Returns "ENOENT", etc. */
 const char *signal2name(int sig); /* Returns "SIGINT", etc. */
 ```
 
@@ -719,8 +720,10 @@ run_strace_match_diff -a36 -P /tmp/test
 run_strace_match_grep [strace_args...]
 ```
 
-Like `run_strace_match_diff()` but uses `match_grep()` for pattern-based
-comparison instead of `match_diff()`.
+Like `run_strace_match_diff()`, this helper supplies a default trace
+expression, probes the fixture untraced, and captures its traced stdout
+in `$EXP`. It uses `match_grep()` against `$LOG` directly: it does not
+process `QUIRK:` arguments or apply `sed` or vDSO filtering.
 
 ### QUIRK Pseudo-Arguments
 
@@ -789,7 +792,7 @@ Defaults:
 #### match_awk()
 
 ```bash
-match_awk [output] [awk_program] [error_message]
+match_awk [output] [awk_program] [error_message] [extra_awk_options...]
 ```
 
 Validates `output` against a gawk program. The program receives

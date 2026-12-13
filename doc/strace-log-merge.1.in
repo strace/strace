@@ -21,6 +21,9 @@ strace\-log\-merge \- merge strace \-ff \-tt output
 .IR STRACE_LOG
 .YS
 .SY strace\-log\-merge
+.OR \-h
+.YS
+.SY strace\-log\-merge
 .OR \-\-help
 .YS
 .\"
@@ -36,6 +39,8 @@ sorts the combined output chronologically by timestamp.
 .SH OPTIONS
 .\"
 .TP
+.B \-h
+.TQ
 .B \-\-help
 Show program usage and exit.
 .TP
@@ -43,7 +48,11 @@ Show program usage and exit.
 Specifies the file name prefix for the log files produced by a
 .B strace \-ff \-tt[t]
 command.
-The utility will read all files matching the STRACE_LOG.* pattern.
+The utility reads regular files named
+.IR STRACE_LOG .PID ,
+where the PID is a positive integer.
+Lines without a recognized timestamp prefix, such as stack frames, are
+not included in the merged output.
 .SH EXIT STATUS
 .TP
 .B 0
@@ -55,13 +64,19 @@ This can be due to a missing argument
 (in which case usage information is printed)
 or a failure during the processing of the
 .IR STRACE_LOG ".*"
-files.
+files, including when no eligible files or timestamped lines are found.
 .\"
 .SH USAGE EXAMPLE
+Depending on the implementation of
+.BR sleep (1),
+the delay may appear as
+.BR nanosleep (2)
+as shown below, or as
+.BR clock_nanosleep (2).
 .sp
 .nf
 .ft CW
-$ strace -o sleepy -ff -tt -e trace=execve,nanosleep \\
+$ strace -o sleepy -ff -tt -e trace=execve,nanosleep,clock_nanosleep \\
         sh -c 'sleep 0.1 & sleep 0.2 & sleep 0.3'
 $ strace-log-merge sleepy | fold -w 72 -s
 13475 21:13:52.040837 execve("/bin/sh", ["sh", "-c", "sleep 0.1 & sleep
@@ -104,14 +119,12 @@ Using the
 .B \-ttt
 option with
 .B strace
-solves this problem, as its timestamp format includes the date.
+solves this problem, as it uses seconds since the Unix epoch.
 .\"
 .SH BUGS
 .I strace\-log\-merge
 does not validate the format of the input files.
-It assumes that all files matching the
-.IR STRACE_LOG ".*"
-glob pattern are correctly formatted log files from a single
+It assumes that the eligible files are correctly formatted logs from a single
 .B strace
 session.
 .\"

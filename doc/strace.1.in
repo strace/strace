@@ -56,11 +56,13 @@ strace \- trace system calls and signals
 .OP \-S sortby
 .OP \-U columns
 .OP \-X format
+.OP \-\-color=\fIwhen\fR
+.OP \-\-hyperlink\fR[=\fIwhen\fR]
 .OP \-\-seccomp\-bpf
 .if '@ENABLE_STACKTRACE_FALSE@'#' .OP \-\-stack\-trace\-frame\-limit\fR=\fIlimit\fR
 .OP \-\-syscall\-limit=\fIlimit\fR
 .if '@ENABLE_SECONTEXT_FALSE@'#' .OP \-\-secontext\fR[=\fIformat\fR]
-.OP \-\-tips\fR[=\fIformat\fR]
+.OP \-\-tips\fR[=\fIid\fR[,\fIformat\fR]|\fIformat\fR]
 .BR "" {
 .OR \-p pid
 .BR "" |
@@ -81,9 +83,10 @@ strace \- trace system calls and signals
 .OM \-P path
 .OP \-S sortby
 .OP \-U columns
+.OP \-\-hyperlink\fR[=\fIwhen\fR]
 .OP \-\-seccomp\-bpf
 .OP \-\-syscall\-limit=\fIlimit\fR
-.OP \-\-tips\fR[=\fIformat\fR]
+.OP \-\-tips\fR[=\fIid\fR[,\fIformat\fR]|\fIformat\fR]
 .BR "" {
 .OR \-p pid
 .BR "" |
@@ -94,7 +97,7 @@ strace \- trace system calls and signals
 .BR "" }
 .YS
 .SY strace
-.B \-\-tips\fR[=\fIformat\fR]
+.B \-\-tips\fR[=\fIid\fR[,\fIformat\fR]|\fIformat\fR]
 .YS
 .SH DESCRIPTION
 .IX "strace command" "" "\fLstrace\fR command"
@@ -284,6 +287,7 @@ is one of
 .if '@ENABLE_SECONTEXT_FALSE@'#' .BR secontext ,
 .BR decode\-fds " (or " decode\-fd ),
 .BR decode\-pids " (or " decode\-pid ),
+.BR namespace ,
 or
 .BR kvm ,
 and
@@ -408,6 +412,12 @@ Runs the tracer process as a grandchild of the tracee, not as its parent.
 This reduces the visible effect of
 .B strace
 by keeping the tracee a direct child of the calling process.
+The aliases
+.B \-\-daemonised
+and
+.B \-\-daemonized
+accept the same arguments as
+.BR \-\-daemonize .
 .TP
 .B \-DD
 .TQ
@@ -514,7 +524,8 @@ Detaches all tracees after
 system calls have been captured.
 System calls filtered out via
 .BR \-\-trace ,
-.B \-\-trace\-path
+.BR \-\-trace\-path ,
+.BR \-\-trace\-fds ,
 or
 .B \-\-status
 options are not considered when keeping track of the number of system calls
@@ -737,6 +748,8 @@ filter; a system call is traced if it matches either of them.
 \fB\-e\ s\fR=\,\fIset\fR
 .TQ
 \fB\-\-signal\fR=\,\fIset\fR
+.TQ
+\fB\-\-signals\fR=\,\fIset\fR
 Traces only the specified subset of signals.
 The default is
 .BR \-\-signal = all .
@@ -826,6 +839,8 @@ Prints only system calls that returned without an error code.
 .B \-Z
 .TQ
 .B \-\-failed\-only
+.TQ
+.B \-\-failing\-only
 Prints only system calls that returned with an error code.
 .SS Output format
 .TP 12
@@ -1039,13 +1054,18 @@ state after calling KVM_RUN.
 .BR "\-e\ namespace" = new
 .TQ
 .BR "\-\-namespace" = new
-Prints the new namespaces entered by the tracee.
+Prints identifiers for new namespaces.
 The following system calls are supported:
 .BR clone (2),
 .BR clone3 (2),
 .BR setns (2),
 and
 .BR unshare (2).
+PID and time namespace changes made by
+.BR setns (2)
+or
+.BR unshare (2)
+apply to future children, not to the calling process.
 .TP
 .B \-i
 .TQ
@@ -1067,6 +1087,7 @@ Prints the system call argument names.
 .if '@ENABLE_STACKTRACE_FALSE@'#' .BR \-\-stack\-trace [= symbol ]
 .if '@ENABLE_STACKTRACE_FALSE@'#' Prints the execution stack trace of the traced
 .if '@ENABLE_STACKTRACE_FALSE@'#' processes after each system call.
+.if '@ENABLE_STACKTRACE_FALSE@'#' The alias \fB\-\-stack\-traces\fR accepts the same arguments.
 .if '@USE_LIBDW_FALSE@'#' .TP
 .if '@USE_LIBDW_FALSE@'#' .B \-kk
 .if '@USE_LIBDW_FALSE@'#' .TQ
@@ -1118,7 +1139,14 @@ The default is
 which enables color only when the trace output stream is a terminal
 (by default stderr; see
 .BR \-o )
-that supports at least 8 colors.  If the
+that supports at least 8 colors.  Builds without a terminal capability
+lookup instead require a nonempty
+.B TERM
+other than
+.B dumb
+or
+.BR unknown .
+If the
 .B NO_COLOR
 environment variable is set, color is disabled unless
 .BR \-\-color = always
@@ -2209,10 +2237,16 @@ A traced process can use the
 flag with the
 .B clone
 system call to create a child process that is not traced by strace.
-This breaks a guarantee of the
+With
 .B \-\-seccomp\-bpf
-option, as this untraced child may be left with an active seccomp filter
-after strace terminates.
+active, strace attempts to clear this flag on
+.BR clone (2)
+and
+.BR clone3 (2).
+Successful changes are marked
+.BR (SANITIZED) .
+If strace cannot clear the flag, it reports a diagnostic, and an untraced
+child may inherit the seccomp filter.
 .SH HISTORY
 The original
 .B strace

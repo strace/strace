@@ -129,9 +129,9 @@ Each commit message MUST follow this structure:
 
 ### Line Length
 
-The 72 character limit applies to both the commit summary and the commit
-message body (descriptive text and ChangeLog entries).  This is not a hard
-limit; exceptions are acceptable when necessary, for example:
+Keep the commit summary under 72 characters.  Aim to wrap the body
+(descriptive text and ChangeLog entries) at 72 characters; exceptions
+in the body are acceptable when necessary, for example:
 
 - Code excerpts or snippets that should remain readable
 - Command outputs or log excerpts

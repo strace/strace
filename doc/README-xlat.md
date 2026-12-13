@@ -83,7 +83,9 @@ Represents bit-shifted constants (e.g., `1<<_UFFDIO_REGISTER`).  The generator
 recognizes the `1<<` prefix and treats it specially:
 - Generates `XLAT_PAIR(1ULL<<SHIFT_CONSTANT, "1<<SHIFT_CONSTANT")` to store
   both the computed value and the symbolic representation
-- Uses `1ULL` (unsigned long long) to avoid overflow for high bit positions
+- Uses `1ULL` for the shift expression. Plain `XLAT_PAIR` still casts
+  the result to `unsigned`; for high bits use `#val_type uint64_t`
+  to generate `XLAT_TYPE_PAIR`, as in `uffd_api_flags.in`
 - The string representation preserves the shift notation for readability
 - Useful for flag bits defined as shifts rather than hex values
 
@@ -100,7 +102,7 @@ code.  This allows:
 - Multi-line constructs
 - Special handling for edge cases and ABI workarounds
 
-**Example from `wait4_options.in`:**
+**Illustrative example:**
 ```
 #ifndef WSTOPPED
 WUNTRACED
@@ -166,8 +168,9 @@ Specifies the C type for constant values (default: `unsigned`).  Example:
 ### `#enum`
 
 Generates autoconf m4 macro for checking constant declarations.  Creates
-`<name>.m4` file with AC_CHECK_DECLS.  Cannot be combined with
-`#unconditional`.
+an `.m4` file with AC_CHECK_DECLS when an m4 output path is supplied.
+Directory mode supplies that path automatically. Cannot be combined
+with `#unconditional`.
 
 ### `#include <header.h>`
 

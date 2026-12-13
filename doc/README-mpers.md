@@ -50,18 +50,19 @@ grep SUPPORTED_PERSONALITIES src/linux/*/arch_defs_.h
 
 The MPERS build pipeline involves several stages:
 
-1. **Preprocessing** (mpers.sh): For each .c.mpers.i file, the source is
-   preprocessed with personality-specific compiler flags (-m32 or -mx32)
-   to extract type definitions.
+1. **Type discovery and compilation** (`mpers.sh`): Dependency
+   preprocessing identifies the types requested by each source file.
+   The script compiles a small object for each type with debug
+   information and the personality-specific compiler flags.
 
-2. **Parsing** (mpers.awk): The preprocessed output is parsed to extract
-   structure size and offset information, generating personality-specific
-   headers.
+2. **Layout extraction** (`readelf`, `mpers.awk`): `readelf` extracts
+   DWARF from each object. `mpers.awk` uses the size and offset information
+   to generate personality-specific type headers.
 
 3. **Compilation**: The source files are compiled multiple times:
    - Once for the native personality (linked directly into strace)
-   - Once for m32 personality (if SUPPORTED_PERSONALITIES > 1)
-   - Once for mx32 personality (if SUPPORTED_PERSONALITIES > 2)
+   - Once for each compat personality whose MPERS build is enabled and
+     supported by the configure checks
 
 4. **Library Creation**: The m32 and mx32 object files are collected into
    libmpers-m32.a and libmpers-mx32.a static libraries.
@@ -74,7 +75,8 @@ Build artifacts:
 - mpers-m32/ directory: Intermediate files for 32-bit personality
 - mpers-mx32/ directory: Intermediate files for x32 personality
 - m32_printer_decls.h, mx32_printer_decls.h: Function declarations
-- m32_printer_defs.h, mx32_printer_defs.h: Type definitions
+- m32_printer_defs.h, mx32_printer_defs.h: Printer dispatch definitions
+- m32_type_defs.h, mx32_type_defs.h: Type definitions
 - libmpers-m32.a, libmpers-mx32.a: Compiled libraries
 
 ## Which Files Need MPERS
@@ -210,9 +212,9 @@ example of this pattern.
 
 Marks a type for MPERS processing. Expands differently depending on build
 context:
-- During MPERS preprocessing: expands to a header file path that triggers
-  type extraction
-- In normal builds: expands to `"empty.h"` (no-op)
+- When `IN_MPERS` is defined: expands to the type-specific header path,
+  used for dependency discovery and compat compilation
+- Otherwise: expands to `"empty.h"` (no-op)
 
 The `type_name` must be a valid C identifier (underscores instead of spaces).
 

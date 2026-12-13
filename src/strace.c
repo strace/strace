@@ -354,7 +354,7 @@ Filtering:\n\
      groups:     %%clock, %%creds, %%desc, %%file, %%fstat, %%fstatfs %%ipc, %%lstat,\n\
                  %%memory, %%net, %%process, %%pure, %%signal, %%stat, %%%%stat,\n\
                  %%statfs, %%%%statfs\n\
-  -e signal=SET, --signal=SET\n\
+  -e signal=SET, --signals=SET\n\
                  trace only the specified set of signals\n\
                  print only the signals from SET\n\
   -e status=SET, --status=SET\n\
@@ -372,7 +372,7 @@ Filtering:\n\
 Output format:\n\
   -a COLUMN, --columns=COLUMN\n\
                  alignment COLUMN for printing syscall results (default %d)\n\
-  --color[=WHEN]\n\
+  --color=WHEN\n\
                  colorize output; WHEN is auto, always, or never (default auto)\n\
   --hyperlink[=WHEN]\n\
                  link system call names to man7.org; WHEN is auto, always,\n\

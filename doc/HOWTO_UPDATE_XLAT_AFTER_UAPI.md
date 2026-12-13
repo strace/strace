@@ -54,14 +54,14 @@ Both scripts that take a **commit range** require **two-dot** form:
 - **Use:** `v7.0..v7.1-rc1` or `abc123..def456`
 - **Do not use:** `v7.0...v7.1-rc1` (three-dot) — the scripts exit with
   an error.
-- A **single** revision is not accepted; use `COMMIT^..COMMIT` or
-  `BASE..BASE` to express one commit if needed.
+- A **single** revision is not accepted; use `COMMIT^..COMMIT` to
+  compare a commit with its first parent.
 
 `list-xlat-linux-headers.sh` runs `git diff` in the **Linux** repository
 from `COMMIT1` to `COMMIT2` to see which UAPI (or other) **header files**
 changed, then **filters** the table to rows whose header is in that diff.
-So `v7.0..v7.1-rc1` means “all commits reachable from v7.1-rc1 that are
-**not** in v7.0’s history” (same as `git log v7.0..v7.1-rc1`).
+The scripts compare the trees or header contents at the two endpoints;
+they do not walk the commit range as `git log` does.
 
 ## Step 1 — List kernel headers tied to your xlats (optional filter)
 
@@ -227,7 +227,7 @@ follow-up commit**, not part of the xlat update (see Step 5).
   `./bootstrap && ./configure && make -s -j$(nproc) && make -s -j$(nproc) check VERBOSE=1`.
 - After fixing tests, run a focused check of those tests that were failing
   before the fix, e.g.
-  `make -s -j$(nproc) check VERBOSE=1 TESTS='clone3.gen.test ioctl_kd.gen.test'`.
+  `make -C tests -s -j$(nproc) check VERBOSE=1 TESTS='clone3.gen.test ioctl_kd.gen.test'`.
 
 ### Tests beyond the obvious `.gen` matches
 

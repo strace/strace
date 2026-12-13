@@ -13,9 +13,10 @@ of netlink messages for a specific protocol family. The decoder is
 - Handling `NLMSG_ERROR` messages
 - Handling standard `NLMSG_DONE` status and extended ACK payloads
 
-These are handled automatically by the netlink framework in
-`src/netlink.c` before your decoder is called. Your decoder's sole job
-is to decode and print the message payload based on the message type.
+The netlink framework in `src/netlink.c` handles the header, protocol
+family, and `NLMSG_ERROR`. It tries the family decoder first for
+`NLMSG_DONE`, then handles the standard status and extended ACK
+payload if the decoder declines it.
 
 ### Return Value
 
@@ -41,7 +42,9 @@ Netlink decoding is triggered from two call paths:
 **Path 2: sendmsg/recvmsg** (via `src/msghdr.c`):
 - `print_struct_msghdr()` checks if `family == AF_NETLINK`
 - If so, selects `iov_decode_netlink` as the iov decode function
-- `iov_decode_netlink()` calls `decode_netlink(tcp, fd, addr, len)`
+- `iov_decode_netlink()` calls `decode_netlink()` and carries the
+  remaining message length across iovec elements, so continuation bytes
+  are not mistaken for a new message header.
 
 ### Protocol Family Detection
 
@@ -214,7 +217,11 @@ static const netlink_decoder_t netlink_decoders[] = {
 **Add to `nlmsg_types[]` array** (for message type printing):
 
 ```c
-static const struct xlat_data nlmsg_types[] = {
+static const struct {
+	const nlmsg_types_decoder_t decoder;
+	const struct xlat *const xlat;
+	const char *const dflt;
+} nlmsg_types[] = {
 	/* ... existing entries ... */
 	[NETLINK_YOUR_SUBSYS] = { NULL, nl_your_subsys_types, "YOUR_SUBSYS_MSG_???" },
 };
@@ -240,7 +247,7 @@ Create xlat files for message types and attributes:
 **`src/xlat/nl_your_subsys_types.in`** (message types):
 
 ```
-#From linux/your_subsys.h
+#From include/uapi/linux/your_subsys.h
 YOUR_SUBSYS_MSG_GET
 YOUR_SUBSYS_MSG_SET
 YOUR_SUBSYS_MSG_NEW
@@ -250,7 +257,7 @@ YOUR_SUBSYS_MSG_DEL
 **`src/xlat/nl_your_subsys_attrs.in`** (if using netlink attributes):
 
 ```
-#From linux/your_subsys.h
+#From include/uapi/linux/your_subsys.h
 YOUR_SUBSYS_ATTR_NAME
 YOUR_SUBSYS_ATTR_VALUE
 YOUR_SUBSYS_ATTR_FLAGS
@@ -301,18 +308,19 @@ main(void)
 			.nlmsg_type = YOUR_SUBSYS_MSG_GET,
 			.nlmsg_flags = NLM_F_REQUEST,
 		},
-		.msg = { /* ... */ },
+		.msg = { .field = 42 },
 	};
 
 	/* Send message */
-	sendto(fd, &req, sizeof(req), MSG_DONTWAIT, NULL, 0);
+	long rc = sendto(fd, &req, sizeof(req), MSG_OOB | MSG_DONTWAIT,
+			 NULL, 0);
 
 	/* Print expected strace output */
 	printf("sendto(%d, [{nlmsg_len=%u, nlmsg_type=YOUR_SUBSYS_MSG_GET, "
-	       "nlmsg_flags=NLM_F_REQUEST, nlmsg_seq=0, nlmsg_pid=0}, ...], "
-	       "%u, MSG_DONTWAIT, NULL, 0) = %s\n",
+	       "nlmsg_flags=NLM_F_REQUEST, nlmsg_seq=0, nlmsg_pid=0}, "
+	       "{field=42}], %u, MSG_OOB|MSG_DONTWAIT, NULL, 0) = %s\n",
 	       fd, (unsigned)sizeof(req), (unsigned)sizeof(req),
-	       sprintrc(-1));
+	       sprintrc(rc));
 
 	puts("+++ exited with 0 +++");
 	return 0;
@@ -326,8 +334,9 @@ netlink_your_subsys +netlink_sock_diag.test
 ```
 
 The `+netlink_sock_diag.test` pattern uses the shared netlink test
-script. See [HOWTO_TEST.md](HOWTO_TEST.md) for comprehensive testing
-guidance.
+script. Also register the executable in `tests/pure_executables.list`
+if eligible, or in `check_PROGRAMS` in `tests/Makefile.am`, and add it to
+`tests/.gitignore`. See [HOWTO_TEST.md](HOWTO_TEST.md) for details.
 
 ### Step 8: Update NEWS
 
@@ -356,6 +365,7 @@ decode_netlink_your_subsys(struct tcb *const tcp,
 		else if (!umove_or_printaddr(tcp, addr, &cfg)) {
 			tprint_struct_begin();
 			PRINT_FIELD_U(cfg, version);
+			tprint_struct_next();
 			PRINT_FIELD_X(cfg, flags);
 			tprint_struct_end();
 		}
@@ -389,6 +399,7 @@ decode_netlink_your_subsys(struct tcb *const tcp,
 	else if (!umove_or_printaddr(tcp, addr, &msg)) {
 		tprint_struct_begin();
 		PRINT_FIELD_XVAL(msg, family, addrfams, "AF_???");
+		tprint_struct_next();
 		PRINT_FIELD_U(msg, version);
 		tprint_struct_end();
 
@@ -440,7 +451,7 @@ decode_netlink_your_subsys(struct tcb *const tcp,
 	if (len < sizeof(family))
 		return false;
 
-	if (umove(tcp, addr, &family))
+	if (umove_or_printaddr(tcp, addr, &family))
 		return true;
 
 	const unsigned int index = nlmsghdr->nlmsg_type - YOUR_SUBSYS_BASE;
@@ -490,7 +501,7 @@ decode_netlink_your_subsys(struct tcb *const tcp,
 	if (len < sizeof(family))
 		return false;
 
-	if (umove(tcp, addr, &family))
+	if (umove_or_printaddr(tcp, addr, &family))
 		return true;
 
 	if (family >= ARRAY_SIZE(diag_decoders))
@@ -519,11 +530,9 @@ For NETLINK_GENERIC, dispatch is based on dynamically-assigned generic
 netlink family IDs:
 
 ```c
-#define DECL_GENL_DECODER(name) \
-bool name(struct tcb *tcp, const struct genlmsghdr *hdr, \
-          uint16_t flags, kernel_ulong_t addr, unsigned int len)
+#include "netlink_generic.h"
 
-DECL_GENL_DECODER(decode_your_genl_family);
+DECL_NETLINK_GENERIC_DECODER(decode_your_genl_family);
 
 /* Entry in genl_decoders[]: */
 	{ "your_family_name", decode_your_genl_family, 0 },
@@ -531,7 +540,9 @@ DECL_GENL_DECODER(decode_your_genl_family);
 
 A Generic Netlink family callback returns `false` without printing anything
 for commands it does not handle. The framework then prints the numeric
-command and raw attributes. Use the current message's `flags`, not syscall
+command and raw attributes. On a handled command, the callback calls
+`print_genl_header()` with the appropriate command table before printing
+attributes. Use the current message's `flags`, not syscall
 direction, to distinguish requests from replies when the command spaces
 differ.
 
@@ -653,6 +664,7 @@ decode_your_custom_attr(struct tcb *const tcp,
 
 	tprint_struct_begin();
 	PRINT_FIELD_U(data, field1);
+	tprint_struct_next();
 	PRINT_FIELD_X(data, field2);
 	tprint_struct_end();
 
@@ -662,7 +674,7 @@ decode_your_custom_attr(struct tcb *const tcp,
 
 For the full list of built-in attribute decoders (`decode_nla_str`,
 `decode_nla_u32`, `decode_nla_in_addr`, etc.), see
-[DECODER_API.md](DECODER_API.md).
+`src/nlattr.h`.
 
 ## Testing Netlink Decoders
 
@@ -671,7 +683,7 @@ For the full list of built-in attribute decoders (`decode_nla_str`,
 Most netlink tests use this pattern:
 1. Create a real netlink socket via `create_nl_socket()`
 2. Construct netlink messages in userspace
-3. Send messages via `sendto()` with `MSG_DONTWAIT`
+3. Send messages via `sendto()` with `MSG_OOB | MSG_DONTWAIT`
 4. Print expected strace output to stdout
 5. Test framework compares strace's actual output with expected output
 
@@ -725,12 +737,13 @@ main(void)
 		.msg = { .field = 42 },
 	};
 
-	sendto(fd, &req, sizeof(req), MSG_DONTWAIT, NULL, 0);
+	long rc = sendto(fd, &req, sizeof(req), MSG_OOB | MSG_DONTWAIT,
+			 NULL, 0);
 	printf("sendto(%d, [{nlmsg_len=%u, nlmsg_type=YOUR_SUBSYS_MSG_GET, "
 	       "nlmsg_flags=NLM_F_REQUEST, nlmsg_seq=0, nlmsg_pid=0}, "
-	       "{field=42}], %u, MSG_DONTWAIT, NULL, 0) = %s\n",
+	       "{field=42}], %u, MSG_OOB|MSG_DONTWAIT, NULL, 0) = %s\n",
 	       fd, (unsigned)sizeof(req), (unsigned)sizeof(req),
-	       sprintrc(-1));
+	       sprintrc(rc));
 
 	puts("+++ exited with 0 +++");
 	return 0;

@@ -32,7 +32,7 @@ Decoder return values indicate decoding status and return value type:
 - `RVAL_TGID` -- Return value is a thread group ID
 - `RVAL_PGID` -- Return value is a process group ID
 - `RVAL_STR` -- Print `auxstr` field after return value
-- `RVAL_NONE` -- Print nothing (syscall has no return value)
+- `RVAL_NONE` -- Print `?` instead of a decoded return value
 - `RVAL_IOCTL_DECODED` -- Ioctl sub-decoder successfully decoded
   (converted to `RVAL_DECODED` by ioctl dispatcher)
 
@@ -53,7 +53,7 @@ bool exiting(struct tcb *tcp)
     /* True if at syscall-exit-stop */
 
 bool syserror(struct tcb *tcp)
-    /* True if syscall failed (negative return value) */
+    /* True if tcp->u_error is nonzero */
 
 bool traced(struct tcb *tcp)
     /* True if this syscall is being traced */
@@ -133,7 +133,7 @@ PRINT_FIELD_U(where, field)          /* Unsigned decimal */
 PRINT_FIELD_U_CAST(where, field, type) /* Unsigned with cast */
 PRINT_FIELD_X(where, field)          /* Hexadecimal */
 PRINT_FIELD_X_CAST(where, field, type) /* Hexadecimal with cast */
-PRINT_FIELD_0X(where, field)         /* Hexadecimal with 0x prefix */
+PRINT_FIELD_0X(where, field)         /* Hexadecimal padded to field width */
 PRINT_FIELD_U64(where, field)        /* 64-bit unsigned */
 PRINT_FIELD_ADDR64(where, field)     /* 64-bit address */
 ```
@@ -243,7 +243,7 @@ PRINT_FIELD_SOCKADDR(where, field, tcp)
 
 ```c
 PRINT_FIELD_MAC(where, field)
-    /* MAC address (6-byte array) */
+    /* MAC address using the entire byte array */
 
 PRINT_FIELD_MAC_SZ(where, field, size)
     /* MAC address with explicit size */
@@ -340,7 +340,7 @@ int umove(struct tcb *tcp, kernel_ulong_t addr, void *our_addr)
 int umove_or_printaddr(struct tcb *tcp, kernel_ulong_t addr,
                        void *our_addr)
     /* Fetch data; if fails, print address and return true */
-    /* Returns 0 on success, 1 on failure (address printed) */
+    /* Returns 0 on success, -1 on failure (address printed) */
     /* Typical usage:
      *   if (umove_or_printaddr(tcp, addr, &st))
      *       return RVAL_DECODED;
@@ -413,7 +413,7 @@ int printstr_ex(struct tcb *tcp, kernel_ulong_t addr,
     /* Print string with options (quote style, etc.) */
 
 int printpath(struct tcb *tcp, kernel_ulong_t addr)
-    /* Print filesystem path (resolves with -y if applicable) */
+    /* Fetch and print a pathname from tracee memory */
 
 int printpathn(struct tcb *tcp, kernel_ulong_t addr,
                unsigned int n)
@@ -438,58 +438,60 @@ int print_quoted_cstring(const char *type, const char *str,
 
 ### Numeric Value Fetch-and-Print
 
-Fetch single numeric value from tracee memory and print it:
+Fetch a single numeric value from tracee memory and print it. These
+helpers return `true` on success, or print the address and return `false`
+if the fetch fails.
 
 ```c
-void printnum_int_d(struct tcb *tcp, kernel_ulong_t addr)
+bool printnum_int_d(struct tcb *tcp, kernel_ulong_t addr)
     /* Fetch and print int in decimal */
 
-void printnum_int_u(struct tcb *tcp, kernel_ulong_t addr)
+bool printnum_int_u(struct tcb *tcp, kernel_ulong_t addr)
     /* Fetch and print int in unsigned decimal */
 
-void printnum_int_x(struct tcb *tcp, kernel_ulong_t addr)
+bool printnum_int_x(struct tcb *tcp, kernel_ulong_t addr)
     /* Fetch and print int in hexadecimal */
 
-void printnum_short_u(struct tcb *tcp, kernel_ulong_t addr)
+bool printnum_short_u(struct tcb *tcp, kernel_ulong_t addr)
     /* Fetch and print short in unsigned decimal */
 
-void printnum_int64_d(struct tcb *tcp, kernel_ulong_t addr)
+bool printnum_int64_d(struct tcb *tcp, kernel_ulong_t addr)
     /* Fetch and print int64 in decimal */
 
-void printnum_int64_u(struct tcb *tcp, kernel_ulong_t addr)
+bool printnum_int64_u(struct tcb *tcp, kernel_ulong_t addr)
     /* Fetch and print int64 in unsigned decimal */
 
-void printnum_int64_x(struct tcb *tcp, kernel_ulong_t addr)
+bool printnum_int64_x(struct tcb *tcp, kernel_ulong_t addr)
     /* Fetch and print int64 in hexadecimal */
 
-void printnum_fd(struct tcb *tcp, kernel_ulong_t addr)
+bool printnum_fd(struct tcb *tcp, kernel_ulong_t addr)
     /* Fetch and print file descriptor */
 
-void printnum_pid(struct tcb *tcp, kernel_ulong_t addr,
+bool printnum_pid(struct tcb *tcp, kernel_ulong_t addr,
                   enum pid_type type)
     /* Fetch and print PID with type (PT_TID/PT_TGID/etc.) */
 
-void printnum_slong(struct tcb *tcp, kernel_ulong_t addr)
+bool printnum_slong(struct tcb *tcp, kernel_ulong_t addr)
     /* Fetch and print signed long (personality-aware) */
 
-void printnum_ulong(struct tcb *tcp, kernel_ulong_t addr)
+bool printnum_ulong(struct tcb *tcp, kernel_ulong_t addr)
     /* Fetch and print unsigned long (personality-aware) */
 
-void printnum_ptr(struct tcb *tcp, kernel_ulong_t addr)
+bool printnum_ptr(struct tcb *tcp, kernel_ulong_t addr)
     /* Fetch and print pointer (personality-aware) */
 
-void printnum_kptr(struct tcb *tcp, kernel_ulong_t addr)
+bool printnum_kptr(struct tcb *tcp, kernel_ulong_t addr)
     /* Fetch and print kernel pointer (klongsize-aware) */
 ```
 
 ### Numeric Pair Fetch-and-Print
 
 ```c
-void printpair_int(struct tcb *tcp, kernel_ulong_t addr,
+bool printpair_int(struct tcb *tcp, kernel_ulong_t addr,
                    const char *fmt)
     /* Fetch and print pair of ints */
 
-void printpair_int64(struct tcb *tcp, kernel_ulong_t addr,
+bool printpair_int64(struct tcb *tcp, kernel_ulong_t addr,
                      const char *fmt)
     /* Fetch and print pair of int64s */
 ```
@@ -631,7 +633,7 @@ void tprint_arg_next(void)
     /* Print comma between syscall arguments */
 
 void tprints_arg_name(const char *name)
-    /* Print named argument (for --decode-pids=comm, etc.) */
+    /* Print the argument name when -N/--arg-names is enabled */
 
 void tprints_arg_next_name(const char *name)
     /* Combine: comma + named argument */
@@ -776,11 +778,10 @@ For arrays already in tracer memory:
 print_local_array(tcp, arr, print_func)
     /* Macro: print local array (size determined from array type) */
 
-void print_local_array_upto(struct tcb *tcp, const void *arr,
-                            size_t upto, print_fn print_func)
-    /* Print local array up to 'upto' elements */
+print_local_array_upto(tcp, arr, upto, print_func)
+    /* Macro: print up to 'upto' elements, bounded by the array size */
 
-void print_local_array_ex(struct tcb *tcp, const void *arr,
+bool print_local_array_ex(struct tcb *tcp, const void *arr,
                           size_t nmemb, size_t elem_size,
                           print_fn print_func, void *opaque,
                           unsigned int flags,
@@ -865,12 +866,12 @@ void print_numeric_umode_t(unsigned short mode)
 
 ```c
 void tprint_iov(struct tcb *tcp, kernel_ulong_t len,
-                kernel_ulong_t addr, print_fn print_func)
+                kernel_ulong_t addr, print_obj_by_addr_size_fn print_func)
     /* Print I/O vector array */
 
 void tprint_iov_upto(struct tcb *tcp, kernel_ulong_t len,
                      kernel_ulong_t addr, kernel_ulong_t data_size,
-                     print_fn print_func, void *opaque_data)
+                     print_obj_by_addr_size_fn print_func, void *opaque_data)
     /* Print I/O vector array up to data_size bytes */
 ```
 
@@ -884,7 +885,7 @@ void print_uuid(const unsigned char uuid[16])
     /* UUID in standard format */
 
 void print_mac_addr(const char *prefix,
-                    const unsigned char addr[6])
+                    const uint8_t *addr, size_t size)
     /* MAC address */
 
 void print_kernel_version(unsigned long version)
@@ -906,15 +907,29 @@ const char *sprinttime_usec(long long sec, unsigned long long usec)
 const char *sprinttime_nsec(long long sec, unsigned long long nsec)
     /* Format time with nanoseconds */
 
-void print_timespec64(struct tcb *tcp, kernel_ulong_t addr)
+int print_timespec64(struct tcb *tcp, kernel_ulong_t addr)
     /* Print timespec64 from tracee memory */
 
 const char *sprint_timespec64(struct tcb *tcp, kernel_ulong_t addr)
     /* Sprint timespec64 from tracee memory */
 
-void print_itimerspec64(struct tcb *tcp, kernel_ulong_t addr)
+int print_itimerspec64(struct tcb *tcp, kernel_ulong_t addr)
     /* Print itimerspec64 from tracee memory */
 ```
+
+### Typed values, dumps, and event boundaries
+
+Use the typed printers rather than assembling values with raw text.
+For local strings, `print_quoted_cstring()` takes a type name, while
+`tprints_quoted_string()` is the lower-level quoting helper and does
+not append a truncation marker. Use `"string"` for text and `"bytes"`
+for binary data when labeling values with `tprints_object_type()`.
+
+`tprint_io_dump_*()` frames syscall data dumps, including individual iovec
+buffers. `tprint_syscall_exit_line_end()` ends the syscall result line;
+`tprint_syscall_exit_event_end()` ends the event after any associated
+output. These are internal interfaces. Structured output is not exposed
+as a command-line mode.
 
 ## Common Patterns
 

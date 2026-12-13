@@ -97,14 +97,15 @@ SYS_FUNC(syscall_name)
 SYS_FUNC(mseal)
 {
     /* addr */
+    tprints_arg_name("addr");
     printaddr(tcp->u_arg[0]);
-    tprint_arg_next();
 
     /* length */
+    tprints_arg_next_name("length");
     PRINT_VAL_U(tcp->u_arg[1]);
-    tprint_arg_next();
 
     /* flags */
+    tprints_arg_next_name("flags");
     PRINT_VAL_X(tcp->u_arg[2]);
 
     return RVAL_DECODED;
@@ -380,13 +381,13 @@ format.
 Add to `tests/gen_tests.in`:
 ```
 <syscall_name> -a<num>
-<syscall_name>-P --decode-fds --trace-path=/dev/full \
-  -e trace=<syscall_name> 9>>/dev/full
-<syscall_name>-success --inject=<syscall_name>:retval=42 -a<num> \
-  --trace=<syscall_name>
+<syscall_name>-P --decode-fds --trace-path=/dev/full -e trace=<syscall_name> 9>>/dev/full
+<syscall_name>-success --inject=<syscall_name>:retval=42 -a<num> --trace=<syscall_name>
 ```
 
 **Important rules for `gen_tests.in`:**
+- Put each test on one physical line; the generator does not support
+  backslash continuations.
 - When the test name exactly matches the syscall name, you don't need to
   specify `--trace=` (it's added automatically). For example, `listns -a23`
   instead of `listns -a23 -e trace=listns`.
@@ -521,7 +522,9 @@ struct lsm_ctx ctx;
 if (tfetch_obj(tcp, addr, &ctx)) {
     tprint_struct_begin();
     PRINT_FIELD_XVAL(ctx, id, lsm_ids, NULL);
+    tprint_struct_next();
     PRINT_FIELD_X(ctx, flags);
+    tprint_struct_next();
     PRINT_FIELD_U(ctx, len);
     tprint_struct_end();
 }
@@ -587,7 +590,7 @@ open_tree_attr.
 
 Run the test:
 ```bash
-make check TESTS=<syscall_name>.gen.test
+make -C tests check TESTS=<syscall_name>.gen.test
 ```
 
 Or run strace on a program that uses the syscall:

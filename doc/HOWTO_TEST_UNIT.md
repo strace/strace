@@ -16,8 +16,8 @@ structures without running strace:
 - The test binary links the module under test directly.
 - Test assertions evaluate functions, memory state, and return values in-process.
 - The test harness executes the compiled binary standalone via `run_prog`.
-- An exit code of 0 indicates success, 77 indicates skipped, and any non-zero
-  code indicates failure.
+- Exit code 0 indicates success, 77 indicates a skip, and any other
+  exit code indicates failure.
 
 ## Architecture and Patterns
 

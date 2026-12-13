@@ -26,7 +26,6 @@ bundled/linux/
 ├── COPYING                 GPL-2.0 with Linux syscall exception
 ├── GPL-2.0                 Full GPL-2.0 license text
 ├── Linux-syscall-note      Syscall exception text
-├── Makefile.am             Build system integration
 ├── include/uapi/
 │   ├── asm-generic/        Generic architecture headers
 │   ├── linux/              Main Linux UAPI headers
@@ -39,7 +38,8 @@ bundled/linux/
 └── arch/                   Architecture-specific headers
 ```
 
-At distribution time, `bundled/Makefile.am` creates a symlink:
+Build rules are in `bundled/Makefile.am`. At distribution time it creates
+a symlink:
 `include/uapi/asm → asm-generic` so that architectures using generic
 definitions can find them.
 
@@ -92,9 +92,9 @@ The file `bundled/linux/include/uapi/linux/version.h` tracks the bundled
 kernel version. Example:
 
 ```c
-#define LINUX_VERSION_CODE 459520
+#define LINUX_VERSION_CODE 459776
 #define LINUX_VERSION_MAJOR 7
-#define LINUX_VERSION_PATCHLEVEL 3
+#define LINUX_VERSION_PATCHLEVEL 4
 #define LINUX_VERSION_SUBLEVEL 0
 ```
 
@@ -103,7 +103,9 @@ version during auto-detection.
 
 ## What Is Bundled
 
-The bundled headers currently track Linux kernel v7.3 (see `version.h`):
+The current baseline is Linux v7.4-rc1, with selected headers updated
+separately. `version.h` records the numeric release version, not the
+release-candidate suffix. The bundle includes:
 
 - **Main Linux UAPI headers**: syscall structures, ioctl definitions,
   constants and enums for BPF, io_uring, perf_event, prctl, seccomp,
@@ -111,7 +113,7 @@ The bundled headers currently track Linux kernel v7.3 (see `version.h`):
 - **Subdirectory headers**: io_uring/, netfilter/, netfilter/ipset/, sched/,
   mtd/, rdma/
 - **Generic architecture headers**: `asm-generic/fcntl.h`,
-  `asm-generic/hugetlb_encode.h`
+  `asm-generic/hugetlb_encode.h`, `asm-generic/posix_types.h`
 - **Architecture-specific headers**: `asm/fcntl.h` for alpha, arm, arm64,
   ia64, m68k, mips, parisc, powerpc, sparc
 

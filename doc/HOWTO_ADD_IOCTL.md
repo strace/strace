@@ -66,9 +66,10 @@ When strace intercepts an `ioctl()` call, `SYS_FUNC(ioctl)` in
 **Table-based lookup** (most commands):
 - `ioctl_lookup()` performs binary search in `ioctlent0.h` (or
   `ioctlent1.h`, `ioctlent2.h` for multi-personality builds)
-- These tables are generated from kernel headers via `maint/` scripts
-- New ioctl commands become available for name lookup when `ioctls_*.h`
-  files are updated (see `HACKING-scripts`)
+- The `maint/` scripts update the checked-in `ioctls_*.h` input tables
+  from kernel headers (see `HACKING-scripts`)
+- At build time `ioctlsort` turns the inputs for each personality into
+  the corresponding `ioctlent*.h` lookup table
 - Your decoder does not need to handle name lookup
 
 ### Arg Decoding Dispatch
@@ -280,7 +281,7 @@ main(void)
 	       sprintrc(rc));
 
 	/* Test error cases */
-	ioctl(-1, SUBSYS_INVALID_CMD, NULL);
+	rc = ioctl(-1, SUBSYS_INVALID_CMD, NULL);
 	printf("ioctl(-1, SUBSYS_INVALID_CMD, NULL) = %s\n",
 	       sprintrc(rc));
 
@@ -296,8 +297,9 @@ ioctl_subsystem +ioctl.test
 ```
 
 The `+ioctl.test` pattern runs the test with standard ioctl tracing
-options. See [HOWTO_TEST.md](HOWTO_TEST.md) for comprehensive testing
-guidance.
+options. Also register the executable in `tests/pure_executables.list`
+if eligible, or in `check_PROGRAMS` in `tests/Makefile.am`, and add it to
+`tests/.gitignore`. See [HOWTO_TEST.md](HOWTO_TEST.md) for details.
 
 ### Step 8: Update NEWS
 
@@ -649,9 +651,9 @@ Example pattern:
 ```c
 case 'k':
 	if (_IOC_DIR(code) == _IOC_WRITE && _IOC_NR(code) == 0) {
-		tprints_arg_begin("SPI_IOC_MESSAGE");
+		tprints_fn_begin("SPI_IOC_MESSAGE");
 		PRINT_VAL_U(_IOC_SIZE(code));
-		tprint_arg_end();
+		tprint_fn_end();
 		return IOCTL_NUMBER_HANDLED;
 	}
 	return IOCTL_NUMBER_UNKNOWN;
@@ -704,8 +706,10 @@ success), use syscall injection:
 int
 main(int argc, char *argv[])
 {
-	/* First two args are injection start index and return value */
-	if (argc < 3)
+	/* The runner first probes the fixture without arguments. */
+	if (argc == 1)
+		return 1;
+	if (argc != 3)
 		error_msg_and_fail("Usage: %s INJECT_START INJECT_RETVAL",
 		                   argv[0]);
 

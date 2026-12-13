@@ -125,8 +125,9 @@ syscall exit". Signals one-phase decoding.
 
 ### RVAL_FD
 
-Return value flag meaning "the syscall returns a file descriptor". Used
-by strace's `-y` (print paths) and `--trace-fds` features.
+Return value flag meaning "the syscall returns a file descriptor". It
+controls return-value formatting, including annotations with `-y`;
+it does not control `--trace-fds` matching.
 
 ### RVAL_TID
 
@@ -168,8 +169,8 @@ See [README-xlat.md](README-xlat.md) for file format details.
 
 An ABI (Application Binary Interface) variant on a multi-personality
 architecture. For example, x86_64 supports three personalities: native
-64-bit (x86_64), 32-bit compat (i386), and x32 (32-bit pointers with
-64-bit longs).
+64-bit (x86_64), 32-bit compat (i386), and x32 (32-bit C pointers and
+`long`, with 64-bit kernel syscall registers).
 
 ### MPERS
 
@@ -182,7 +183,8 @@ See [README-mpers.md](README-mpers.md) for details.
 ### SUPPORTED_PERSONALITIES
 
 Constant (1, 2, or 3) indicating how many personalities the current
-architecture supports. Defined based on configure-time detection.
+architecture supports. Defined by the architecture headers; configure
+checks determine which MPERS decoders can be built.
 
 ### current_personality
 
@@ -252,8 +254,8 @@ architecture-specific overrides.
 
 ### dispatch_wordsize / current_wordsize
 
-Size of a "word" (pointer) for the current personality. Used for
-decoding pointer-sized values correctly.
+`current_wordsize` is the pointer size for the current personality.
+`dispatch_wordsize()` chooses between helper functions based on that size.
 
 ### current_klongsize
 
@@ -266,8 +268,9 @@ Array holding syscall arguments. `tcp->u_arg[0]` through `tcp->u_arg[5]`
 
 ### qual_flg
 
-Qualifier flags in tcb indicating which trace sets this syscall belongs
-to (file, desc, process, etc.).
+Qualifier flags in the tcb indicating how the syscall is handled
+(traced, abbreviated, raw, etc.). Syscall categories such as file and
+descriptor are stored separately in `sys_flags` in the syscall table.
 
 ## See Also
 

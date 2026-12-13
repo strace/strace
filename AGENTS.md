@@ -63,7 +63,7 @@ Purpose and approach (omit if already clear from the summary and entries).
 * file2.c: Description.
 ```
 
-All commits must end with:
+AI-assisted commits must end with:
 ```
 Assisted-by: AGENT_NAME:MODEL_VERSION
 ```
