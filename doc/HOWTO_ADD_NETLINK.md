@@ -1,7 +1,15 @@
 # How to Add Netlink Decoders to strace
 
-This guide explains how to add support for decoding new netlink protocol
-families in strace.
+## Workflow
+
+1. Identify the protocol and dispatch point. For an existing protocol,
+   extend its message, family, or attribute decoder rather than adding
+   another top-level decoder.
+2. Add the UAPI names and decode the payload. Check lengths before
+   fetching headers or attributes.
+3. Register a new source file or dispatch entry as needed.
+4. [Test the decoder](#testing-netlink-decoders) and update `NEWS` for
+   user-visible decoding changes.
 
 ## Overview
 
@@ -278,65 +286,14 @@ libstrace_a_SOURCES = \
 	...
 ```
 
-Xlat files (`src/xlat/*.in`) are automatically processed by the build
-system.
+Follow the [build and regeneration steps](HOWTO_TEST.md#running-tests)
+after registering a new xlat table or test.
 
 ### Step 7: Write Tests
 
-Create `tests/netlink_your_subsys.c`:
-
-```c
-#include "tests.h"
-#include "test_netlink.h"
-#include <linux/netlink.h>
-#include <linux/your_subsys.h>
-
-int
-main(void)
-{
-	skip_if_unavailable("/proc/self/fd/");
-
-	int fd = create_nl_socket(NETLINK_YOUR_SUBSYS);
-
-	/* Construct and send netlink message */
-	struct {
-		struct nlmsghdr nlh;
-		struct your_subsys_msg msg;
-	} req = {
-		.nlh = {
-			.nlmsg_len = sizeof(req),
-			.nlmsg_type = YOUR_SUBSYS_MSG_GET,
-			.nlmsg_flags = NLM_F_REQUEST,
-		},
-		.msg = { .field = 42 },
-	};
-
-	/* Send message */
-	long rc = sendto(fd, &req, sizeof(req), MSG_OOB | MSG_DONTWAIT,
-			 NULL, 0);
-
-	/* Print expected strace output */
-	printf("sendto(%d, [{nlmsg_len=%u, nlmsg_type=YOUR_SUBSYS_MSG_GET, "
-	       "nlmsg_flags=NLM_F_REQUEST, nlmsg_seq=0, nlmsg_pid=0}, "
-	       "{field=42}], %u, MSG_OOB|MSG_DONTWAIT, NULL, 0) = %s\n",
-	       fd, (unsigned)sizeof(req), (unsigned)sizeof(req),
-	       sprintrc(rc));
-
-	puts("+++ exited with 0 +++");
-	return 0;
-}
-```
-
-Register the test in `tests/gen_tests.in`:
-
-```
-netlink_your_subsys +netlink_sock_diag.test
-```
-
-The `+netlink_sock_diag.test` pattern uses the shared netlink test
-script. Also register the executable in `tests/pure_executables.list`
-if eligible, or in `check_PROGRAMS` in `tests/Makefile.am`, and add it to
-`tests/.gitignore`. See [HOWTO_TEST.md](HOWTO_TEST.md) for details.
+Use the [Netlink fixture and runner](#testing-netlink-decoders) below.
+Register the fixture separately from its runner using the
+[test registration table](HOWTO_TEST.md#test-registration).
 
 ### Step 8: Update NEWS
 
@@ -752,19 +709,19 @@ main(void)
 
 ### Shared Test Script: netlink_sock_diag.test
 
-Almost all netlink tests use `+netlink_sock_diag.test` as their test
-runner in `tests/gen_tests.in`:
+For a `sendto()` fixture, use the shared runner in `tests/gen_tests.in`.
+Pass additional trace options on the same line when needed:
 
 ```
-netlink_your_subsys +netlink_sock_diag.test
+netlink_your_subsys +netlink_sock_diag.test -a22
 ```
 
 This shared script:
 1. Runs `../netlink_netlink_diag` to verify netlink socket availability
 2. Calls `run_strace_match_diff -e trace=sendto "$@"`
 
-The `run_strace_match_diff` function runs the test program, captures its
-stdout as expected output, runs strace, and compares the outputs.
+See [test registration](HOWTO_TEST.md#test-registration) for the
+fixture executable and ignore entry.
 
 ### Test Helpers
 
@@ -791,35 +748,6 @@ stdout as expected output, runs strace, and compares the outputs.
 - Many pre-defined integer checkers
 
 See [HOWTO_TEST.md](HOWTO_TEST.md) for comprehensive testing guidance.
-
-### gen_tests.in Registration
-
-Register your test in `tests/gen_tests.in`:
-
-```
-netlink_your_subsys +netlink_sock_diag.test
-```
-
-For tests with special options:
-
-```
-netlink_your_subsys +netlink_sock_diag.test -a22
-```
-
-### Common Test Guards
-
-**Skip if /proc unavailable:**
-
-```c
-skip_if_unavailable("/proc/self/fd/");
-```
-
-**Skip if socket creation fails:**
-
-```c
-int fd = create_nl_socket(NETLINK_YOUR_SUBSYS);
-/* create_nl_socket() calls perror_msg_and_skip() on failure */
-```
 
 ## Real-World Examples
 

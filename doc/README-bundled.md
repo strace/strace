@@ -1,23 +1,16 @@
 # Bundled Linux UAPI Headers
 
-The `bundled/` directory contains Linux kernel User-space API (UAPI) headers
-bundled with strace for build portability and forward compatibility.
+To import headers, use
+[`maint/update-bundled-headers.sh`](../maint/update-bundled-headers.sh)
+with a checked-out Linux tree. For a header not yet bundled, add it to
+[`bundled/Makefile.am`](../bundled/Makefile.am) first. Import the output
+of `make headers_install`, not raw kernel headers.
 
 ## Purpose
 
-strace bundles a subset of Linux kernel UAPI headers to ensure:
-
-1. **Build portability** — strace can be built on systems with older kernel
-   headers that lack definitions for newer syscalls, ioctls, or constants
-2. **Consistency** — builds produce consistent results across different
-   distributions and kernel header versions
-3. **Forward compatibility** — strace can decode newer kernel features even
-   when built on older systems
-
-The build selects either the bundled or the system kernel headers at
-configure time. When bundled headers are selected, their `-isystem` paths
-precede the compiler's default system include paths; they are not a
-per-header fallback for missing definitions.
+Bundled UAPI headers let builds on older systems decode newer features.
+Configure selects whether to put the bundled include paths ahead of the
+system paths; they are not a per-header fallback for missing definitions.
 
 ## Directory Structure
 
@@ -205,43 +198,9 @@ tarballs.
 
 ## Commit Message Format
 
-Follow strace's ChangeLog-style commit messages (see
-[COMMIT-MESSAGES.md](COMMIT-MESSAGES.md)).
-
-### Updating existing headers
-
-```
-bundled: update linux UAPI headers to vX.Y
-
-* bundled/linux/include/uapi/linux/io_uring.h: Update to
-headers_install'ed Linux kernel vX.Y.
-* bundled/linux/include/uapi/linux/prctl.h: Likewise.
-* bundled/linux/include/uapi/linux/version.h: Likewise.
-```
-
-For kernel RC versions, reference the specific RC (e.g., `v7.1-rc7`).
-
-When updating for a specific feature or kernel commit:
-
-```
-bundled: update linux/io_uring.h from linux vX.Y
-
-Pulls in IORING_OP_WAITID from kernel commit 1234abcd
-(io_uring: add IORING_OP_WAITID support).
-
-* bundled/linux/include/uapi/linux/io_uring.h: Update to
-headers_install'ed Linux kernel vX.Y.
-```
-
-### Adding a new header
-
-```
-bundled: add uapi/linux/pidfd.h
-
-* bundled/linux/include/uapi/linux/pidfd.h: New file, imported from
-headers_install'ed Linux kernel vX.Y.
-* bundled/Makefile.am (EXTRA_DIST): Add linux/include/uapi/linux/pidfd.h.
-```
+Follow [COMMIT-MESSAGES.md](COMMIT-MESSAGES.md). Name the exact Linux
+release or release candidate, say the files came from `headers_install`,
+and cite the motivating kernel change if selecting a header for one feature.
 
 ## Relationship to Xlat Files
 

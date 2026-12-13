@@ -1,21 +1,11 @@
 # strace Developer Documentation Index
 
-This is the master index of strace's developer documentation. For a general project overview, see the [top-level README](../README.md).
-
-This directory contains documentation for strace developers and contributors. Whether you're adding a new syscall decoder, debugging test failures, or understanding strace internals, this index will help you find the right documentation.
-
 ## Getting Started
-
-Start here if you're new to strace development.
-
-- [CONTRIBUTING.md](../CONTRIBUTING.md) — How to contribute: code style, commit messages, testing requirements, and submission process
-- [HOWTO_ADD_SYSCALL.md](HOWTO_ADD_SYSCALL.md) — Adding a syscall decoder (the most common contributor task)
-- [HOWTO_TEST.md](HOWTO_TEST.md) — Writing and running tests
-- [GLOSSARY.md](GLOSSARY.md) — Project terminology (tcb, xlat, SEN, MPERS, etc.)
+- [Project overview](../README.md)
+- [CONTRIBUTING.md](../CONTRIBUTING.md) — Code style and submission process
+- [COMMIT-MESSAGES.md](COMMIT-MESSAGES.md) — Commit message requirements
 
 ## How-To Guides
-
-Task-oriented step-by-step guides for common development tasks.
 
 - [HOWTO_ADD_SYSCALL.md](HOWTO_ADD_SYSCALL.md) — Adding new syscall decoders
 - [HOWTO_ADD_IOCTL.md](HOWTO_ADD_IOCTL.md) — Adding ioctl decoders for device-specific ioctl commands
@@ -23,19 +13,14 @@ Task-oriented step-by-step guides for common development tasks.
 - [HOWTO_UPDATE_XLAT_AFTER_UAPI.md](HOWTO_UPDATE_XLAT_AFTER_UAPI.md) — Updating xlat tables after kernel UAPI changes
 - [HOWTO_TEST.md](HOWTO_TEST.md) — Writing, running, and debugging tests
 - [HOWTO_TEST_UNIT.md](HOWTO_TEST_UNIT.md) — Writing unit tests for internal functions and data structures
-- [COMMIT-MESSAGES.md](COMMIT-MESSAGES.md) — Commit message format requirements (required reading for contributors)
 
 ## Architecture and Reference
-
-Understanding how strace works internally.
 
 - [INTERNALS.md](INTERNALS.md) — Architecture overview: ptrace, event loop, decoders, syscall dispatch
 - [DECODER_API.md](DECODER_API.md) — Print helper reference for syscall argument decoding
 - [GLOSSARY.md](GLOSSARY.md) — Terminology definitions
 
 ## Subsystem Documentation
-
-Deep dives into specific subsystems and specialized topics.
 
 - [README-mpers.md](README-mpers.md) — Multi-personality (MPERS) support for decoding 32-bit processes on 64-bit systems
 - [README-linux-ptrace](README-linux-ptrace) — Linux ptrace API reference and behavior documentation

@@ -1,47 +1,49 @@
 # AGENTS.md
 
-This file provides guidance to AI coding agents when working with code in this
-repository.
+Preserve compatibility across Linux kernel versions and supported ABIs.
+See [the developer documentation index](doc/README.md) for other tasks.
 
-## Project Overview
+## Before Editing
 
-strace is a diagnostic, debugging and instructional userspace utility for Linux
-that monitors and tampers with interactions between processes and the Linux
-kernel. It traces system calls, signal deliveries, and process state changes
-using the kernel's ptrace facility.
+- In C code, use tabs for indentation, `/* */` comments, designated
+  structure initializers, and an 80-column limit. See
+  [CONTRIBUTING.md](CONTRIBUTING.md) for the full style guide.
+- Before adding or changing a decoder, read the relevant guide:
+  [syscall](doc/HOWTO_ADD_SYSCALL.md), [ioctl](doc/HOWTO_ADD_IOCTL.md),
+  or [netlink](doc/HOWTO_ADD_NETLINK.md).
+- Before decoding a structure, check the sizes and field offsets you
+  rely on across personalities. If they differ, read
+  [README-mpers.md](doc/README-mpers.md) before choosing a fetch method.
+- Before adding an xlat table, read [README-xlat.md](doc/README-xlat.md)
+  and check the UAPI values before choosing a lookup mode. For a UAPI
+  refresh, follow [the xlat update guide](doc/HOWTO_UPDATE_XLAT_AFTER_UAPI.md).
 
-The codebase supports 30+ architectures and maintains backward compatibility
-across many Linux kernel versions. Development emphasizes accurate syscall
-decoding, comprehensive constant translation (xlat), and strict commit message
-formatting for automated ChangeLog generation.
+## Building and Testing
 
-## Build System
-
-### Initial Setup (Git Clone)
+For a fresh Git checkout:
 
 ```bash
 ./bootstrap
 ./configure
 make -j$(nproc)
+```
+
+Rebuild normally for edits to existing sources. Rerun `./bootstrap` and
+`./configure` when changing inputs that enumerate generated targets,
+such as adding an xlat table or changing test registration.
+
+Before choosing a fixture or runner, read [HOWTO_TEST.md](doc/HOWTO_TEST.md).
+Follow a comparable test from fixture through runner and registration.
+Add tests for new features and bug fixes. After building, run the affected
+tests, then the full suite:
+
+```sh
+make -C tests check TESTS='openat.gen.test'
 make -j$(nproc) check
 ```
 
-The `bootstrap` script generates necessary autoconf/automake files.
-
-### Testing
-
-See `doc/HOWTO_TEST.md` for running tests.
-
-## Directory Structure
-
-- **src/** - Main source code (~70K lines)
-- **tests/** - Comprehensive test suite with per-syscall tests
-- **bundled/** - Bundled Linux UAPI headers for build portability
-- **maint/** - Maintenance scripts for xlat generation, ioctl tables, release management
-- **doc/** - Developer documentation
-
-See `doc/INTERNALS.md` for key files and `doc/README.md` for the documentation
-index.
+Replace the example with the affected tests. Report skips as skips,
+not as verification of the expected output.
 
 ## Commit Message Requirements
 
@@ -49,8 +51,9 @@ You MUST read `doc/COMMIT-MESSAGES.md` before writing any commit message.
 Strace uses strict ChangeLog-format commit messages for automated ChangeLog
 generation.
 
-State the purpose and approach directly without restating the implementation.
-Document non-trivial technical details in comments near the relevant code.
+Include a ChangeLog entry for every changed file. State the purpose
+and approach without restating the implementation. Put non-trivial
+technical details in comments near the relevant code.
 
 Structure:
 ```
@@ -70,41 +73,3 @@ Assisted-by: AGENT_NAME:MODEL_VERSION
 
 Reference kernel commits when updating for kernel changes.
 Update `NEWS` for user-visible changes.
-
-## Code Style
-
-Tabs for indentation, `/* */` comments only (no `//`), 80-character line limit.
-See `CONTRIBUTING.md` for the full style guide.
-
-## Development Workflow
-
-Follow the relevant guide in `doc/`:
-
-- **New syscall**: `doc/HOWTO_ADD_SYSCALL.md`
-- **New ioctl decoder**: `doc/HOWTO_ADD_IOCTL.md`
-- **New netlink decoder**: `doc/HOWTO_ADD_NETLINK.md`
-- **New xlat tables**: Read [doc/README-xlat.md](doc/README-xlat.md) and check
-  the UAPI values before choosing a lookup mode.
-- **Xlat updates**: `doc/HOWTO_UPDATE_XLAT_AFTER_UAPI.md`
-- **Writing or changing tests**: Read [doc/HOWTO_TEST.md](doc/HOWTO_TEST.md)
-  before choosing a test structure.
-
-## Important Files
-
-- **src/defs.h** - Main header with core definitions and function declarations
-- **src/sysent.h** - Syscall table entry structures
-- **NEWS** - Release notes (update for user-visible changes)
-
-See `doc/INTERNALS.md` for architecture details and the complete file reference.
-
-## Architecture Considerations
-
-CI currently tests x86, x86_64, and aarch64. See `doc/README-mpers.md`
-for multi-architecture and multi-personality considerations.
-
-## Resources
-
-- GitHub repository: https://github.com/strace/strace
-- Issue tracker: https://github.com/strace/strace/issues
-- Contribution guide: `CONTRIBUTING.md`
-- Documentation index: `doc/README.md`

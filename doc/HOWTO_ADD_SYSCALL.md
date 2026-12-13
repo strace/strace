@@ -1,19 +1,16 @@
 # How to Add Support for New Syscalls in strace
 
-This document describes the process of adding support for decoding new
-Linux syscalls in strace, based on analysis of recent implementation
-commits.
+## Workflow
 
-## Overview
-
-Adding support for a new syscall typically involves:
-1. Wiring up the syscall in the syscall table
-2. Implementing the decoding function
-3. Adding path tracing support (if applicable)
-4. Creating xlat files for constants/flags (if needed)
-5. Updating NEWS
-6. Writing tests
-7. Updating build system (if creating new source files)
+1. Confirm the kernel signature and syscall numbers. Wire up the
+   relevant syscall tables if the syscall is not already listed.
+2. Implement the decoder. Add xlat tables, path or fd filtering, and
+   build registration where needed.
+3. Write and register tests for the decoded arguments and return
+   value. Cover path filtering if the syscall supports it.
+4. Build, run the affected tests, and update `NEWS` for the new
+   decoding. Cite the introducing kernel commit in the
+   [commit message](COMMIT-MESSAGES.md).
 
 ## Step-by-Step Guide
 
@@ -197,61 +194,18 @@ if (!tfetch_obj_ignore_syserror(tcp, p_size, &size)) {
 
 ### 4. Create Xlat Files (if needed)
 
-If the syscall uses constants or flags, create xlat files in `src/xlat/`:
-
-**File format (`src/xlat/<name>.in`):**
-```
-#unconditional
-#From include/uapi/linux/header.h  (optional comment)
-#Prefix PREFIX_  (optional prefix)
-CONSTANT_NAME1   0x01
-CONSTANT_NAME2   0x02
-```
-
-**Special directives:**
-- `#unconditional` - Include constants without conditional compilation.
-  Explicit fallback values are permitted and checked against definitions
-  in the included headers unless `#nocheckval` is specified.
-- `#value_indexed` - Use direct indexing for dense enums starting at 0 or 1;
-  see [README-xlat.md](README-xlat.md#value_indexed).
-- `#val_type uint64_t` - Specify value type. Required for 64-bit xlat
-  values to be properly decoded symbolically (e.g., when using
-  `printxval64()`).
-- `#Prefix PREFIX_` - Annotate the name prefix for maintenance tools;
-  it does not change the generated constant names
-- `#Pattern PATTERN_` - Match constants using a regular expression (e.g.,
-  `#Pattern .*_NS` matches names ending in `_NS`)
-
-**Example (`src/xlat/futex2_flags.in`):**
-```
-#unconditional
-#From include/uapi/linux/futex.h
-#Prefix FUTEX2_
-FUTEX2_NUMA    0x04
-FUTEX2_MPOL    0x08
-FUTEX2_PRIVATE 0x80
-```
-
-**Usage in code:**
+Reuse an existing table for the same UAPI constants, or add an `.in`
+file to `src/xlat/` using [README-xlat.md](README-xlat.md). In the
+decoder, include the generated header and choose a printer for flags
+or exclusive values. For example:
 ```c
 #include "xlat/futex2_flags.h"
 
 printflags(futex2_flags, flags, "FUTEX2_???");
 ```
 
-The build system automatically generates header files from `.in` files.
-
-**External Declarations in defs.h:**
-If you create new xlat files that need to be accessible from other
-files, add an external declaration to `src/defs.h`:
-
-```c
-extern const struct xlat fsmagic[];
-extern const struct xlat mount_attr_attr[];
-```
-
-This is typically needed when the xlat is used in multiple source files
-or when it's part of a public API.
+For a shared table, follow the
+[external declaration convention](README-xlat.md#shared-tables).
 
 ### 5. Add Path Tracing Support (if applicable)
 
@@ -291,33 +245,13 @@ libstrace_a_SOURCES = \
     ...
 ```
 
-**Important:** After adding new files (source files, xlat files, or test
-files), you must run `./bootstrap` to regenerate autotools files and xlat
-headers. This is required for the build system to recognize new files.
+Follow the [build and regeneration steps](HOWTO_TEST.md#running-tests)
+after registering a new xlat table or test.
 
 ### 7. Update NEWS
 
-Add an entry to `NEWS`:
-
-```
-* Improvements
-  * Implemented decoding of <syscall_name> syscall.
-```
-
-**Note:** If you're adding a related syscall to an existing family, you
-may update an existing NEWS entry instead of creating a new one:
-
-```
-* Improvements
-  * Implemented decoding of getxattrat and setxattrat syscalls.
-```
-
-Later, when adding more related syscalls:
-```
-* Improvements
-  * Implemented decoding of getxattrat, setxattrat, listxattrat,
-    and removexattrat syscalls.
-```
+Mention the new decoding in `NEWS`. Extend an existing entry if it
+already covers the syscall family.
 
 ### 8. Write Tests
 
@@ -385,44 +319,15 @@ Add to `tests/gen_tests.in`:
 <syscall_name>-success --inject=<syscall_name>:retval=42 -a<num> --trace=<syscall_name>
 ```
 
-**Important rules for `gen_tests.in`:**
-- Put each test on one physical line; the generator does not support
-  backslash continuations.
-- When the test name exactly matches the syscall name, you don't need to
-  specify `--trace=` (it's added automatically). For example, `listns -a23`
-  instead of `listns -a23 -e trace=listns`.
-- For variant test names (like `-success`, `-P`), explicitly include
-  `--trace=<syscall_name>` when using `run_strace_match_diff()`. Injection
-  tests without `-y` are generated with `run_strace()` instead and need an
-  explicit trace expression regardless of the test name.
+Use an explicit trace expression for variants whose names differ from
+the syscall. The success example also needs one because its runner
+does not supply a default. See the
+[generator rules](HOWTO_TEST.md#gen_testsin-format).
 
-**Determining the `-a` alignment value:**
-- Start with `-a32` (or a reasonable default based on similar tests)
-- If the alignment is incorrect, try decreasing the value
-- The goal is for the shortest line in the test output to have exactly 1
-  space before the `=` sign
-- Run the test and compare output to determine the correct value
-
-Register a compiled test program in `tests/pure_executables.list` only if
-it is safe to run concurrently without arguments or special setup.
-Otherwise, add it directly to `check_PROGRAMS` in `tests/Makefile.am`.
-See [Test Program Registration](HOWTO_TEST.md#test-program-registration-check_programs-and-pure_executableslist).
-Generated tests need no separate `.test` registration.
-
-Add executable names to `tests/.gitignore` if not already ignored:
-```
-<syscall_name>
-<syscall_name>-P
-<syscall_name>-success
-```
-
-For programs that meet the requirements above, add to
-`tests/pure_executables.list`:
-```
-<syscall_name>
-<syscall_name>-P
-<syscall_name>-success
-```
+Choose `-a` to match the spacing in the fixture; check it against the
+actual diff. [Register each executable](HOWTO_TEST.md#test-registration)
+according to its requirements. In particular, do not put a path variant
+that needs a pre-opened descriptor into the pure pool.
 
 ### 9. Special Cases
 
@@ -555,87 +460,15 @@ For special cases, you may need to define custom print macros:
 - `umove_or_printaddr(tcp, addr, obj)` - Fetch object or print address
   on failure
 
-## Checklist
-
-- [ ] Determine syscall number and signature
-- [ ] Add entry to `syscallent-common.h` (or arch-specific file)
-- [ ] Implement `SYS_FUNC()` in appropriate source file
-- [ ] Create xlat files for constants/flags (if needed)
-- [ ] Add external xlat declarations to `defs.h` (if needed)
-- [ ] Add path tracing support (if applicable)
-- [ ] Update `Makefile.am` (if creating new source file)
-- [ ] Update `NEWS` (or update existing entry if part of family)
-- [ ] Write test file(s)
-- [ ] Register tests in `gen_tests.in` and `.gitignore`, and programs in
-      `pure_executables.list` or `check_PROGRAMS` as appropriate
-- [ ] Test the implementation
-- [ ] Commit with message: "Implement decoding of <syscall_name> syscall"
-
-## Example Commit Messages
-
-```
-Implement decoding of open_tree_attr syscall
-
-This new syscall was introduced by Linux kernel commit
-v6.15-rc1~252^2~4^2~2.
-
-* src/linux/generic/syscallent-common.h [BASE_NR + 467]: Wire up
-open_tree_attr.
-* src/mount_setattr.c (SYS_FUNC(open_tree_attr)): New function.
-* src/pathtrace.c (pathtrace_match_set): Handle SEN_open_tree_attr.
-* NEWS: Mention this change.
-```
-
 ## Testing
 
-Run the test:
-```bash
-make -C tests check TESTS=<syscall_name>.gen.test
-```
-
-Or run strace on a program that uses the syscall:
-```bash
-strace -e trace=<syscall_name> <program>
-```
+Follow [Running Tests](HOWTO_TEST.md#running-tests). Run the new decoder
+test and any path or success variants; check both valid and invalid
+inputs.
 
 ## References
 
-- Recent implementation commits analyzed:
-  - 8003bbc88 tests: check decoding of open_tree_attr syscall
-  - 545a57f20 Implement decoding of open_tree_attr syscall
-  - 43b15a30f tests: check decoding of removexattrat syscall
-  - d7c5ffdcc Implement decoding of removexattrat syscall
-  - 460e12203 tests: check decoding of listxattrat syscall
-  - d39909c6a Implement decoding of listxattrat syscall
-  - d51a75dae tests: check decoding of getxattrat syscall
-  - 0134cdff4 Implement decoding of getxattrat syscall
-  - b0028ab09 tests: check decoding of setxattrat syscall
-  - a33af41e1 Implement decoding of setxattrat syscall
-  - 34c493f17 Implement decoding of uretprobe syscall
-  - 52e1d0aa6 Implement decoding of mseal syscall
-  - 3c2396054 tests: check decoding of lsm_list_modules syscall
-  - ac2d189ca tests: check decoding of lsm_set_self_attr syscall
-  - 52d8446bb tests: check decoding of lsm_get_self_attr syscall
-  - 669d1a749 Implement decoding of lsm_list_modules syscall
-  - 2f16c6562 Implement decoding of lsm_set_self_attr syscall
-  - 84712ee25 Implement decoding of lsm_get_self_attr syscall
-  - 823b5e0c3 tests: check decoding of listmount syscall
-  - d5df646a5 Implement decoding of listmount syscall
-  - f1817c4ae tests: check decoding of statmount syscall
-  - 17406a59d Implement decoding of statmount syscall
-  - 8409c05ac tests: check decoding of futex_requeue syscall
-  - a4d7b80af Implement decoding of futex_requeue syscall
-  - 0e9993592 tests: check decoding of futex_wait syscall
-  - 8b48aaa2f Implement decoding of futex_wait syscall
-  - 02c85334d tests: check decoding of futex_wake syscall
-  - d990ccaae Implement decoding of futex_wake syscall
-
-## Notes
-
-- Always check the kernel source for the exact syscall signature
-- Look at similar existing syscalls for implementation patterns
-- Use appropriate print functions for each argument type
-- Handle error cases (invalid addresses, etc.) gracefully
-- Follow the existing code style and conventions
-- Test with both valid and invalid inputs
-- Line length limit: all lines must be 80 characters or less
+- `545a57f20` and `8003bbc88`: `open_tree_attr` decoding and tests,
+  including path filtering.
+- `669d1a749` and `3c2396054`: `lsm_list_modules` array decoding
+  and tests.

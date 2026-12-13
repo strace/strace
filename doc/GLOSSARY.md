@@ -88,10 +88,8 @@ See [HOWTO_ADD_SYSCALL.md](HOWTO_ADD_SYSCALL.md).
 
 ### SYS_FUNC()
 
-Macro for defining syscall decoder functions. Expands to
-`int SYS_FUNC_NAME(sys_name)(struct tcb *tcp)`, with MPERS prefixes added
-when needed. See [README-mpers.md](README-mpers.md) and
-[DECODER_API.md](DECODER_API.md).
+Macro for defining a syscall decoder. See
+[the decoder contract](DECODER_API.md#sys_func-and-decoder-return-values).
 
 ### SEN()
 
@@ -101,17 +99,14 @@ function pointer. See [HOWTO_ADD_SYSCALL.md](HOWTO_ADD_SYSCALL.md).
 
 ### one-phase decoding
 
-Decoder that fully decodes on syscall entry and returns `RVAL_DECODED`.
-The simpler, more common pattern for syscalls with only input arguments.
-
-See [DECODER_API.md](DECODER_API.md) for examples.
+Decoding completed at syscall entry. See
+[decoder return values](DECODER_API.md#sys_func-and-decoder-return-values).
 
 ### two-phase decoding
 
-Decoder that runs on both syscall entry and exit, used for syscalls with
-output parameters. Returns `0` on entry to signal "continue decoding".
-
-See [DECODER_API.md](DECODER_API.md) for examples.
+Decoding split between syscall entry and exit, for example to inspect an
+output parameter. See
+[decoder return values](DECODER_API.md#sys_func-and-decoder-return-values).
 
 ### entering() / exiting()
 
@@ -136,10 +131,8 @@ Return value flag meaning "the syscall returns a thread/process ID"
 
 ### RVAL_IOCTL_DECODED
 
-Return value flag used by ioctl sub-decoders to indicate the decoder has
-printed the argument. Converted to `RVAL_DECODED` by `SYS_FUNC(ioctl)`.
-
-See [HOWTO_ADD_IOCTL.md](HOWTO_ADD_IOCTL.md) for details.
+Flag indicating that an ioctl sub-decoder handled `argp`. See
+[ioctl decoder return values](HOWTO_ADD_IOCTL.md#decoder-return-values).
 
 ### print helpers
 
@@ -174,11 +167,8 @@ architecture. For example, x86_64 supports three personalities: native
 
 ### MPERS
 
-**Multi-Personality Support** - Build system mechanism that compiles
-decoder files multiple times with different compiler flags to handle
-structures whose layout varies between personalities.
-
-See [README-mpers.md](README-mpers.md) for details.
+**Multi-Personality Support** — decoding personality-dependent layouts.
+See [README-mpers.md](README-mpers.md) for the build and dispatch details.
 
 ### SUPPORTED_PERSONALITIES
 

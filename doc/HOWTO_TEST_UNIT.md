@@ -1,23 +1,9 @@
 # How to Write Unit Tests for Internal Functions and Data Structures
 
-This guide explains how to write function-level unit tests for strace's
-internal data structures and utility functions (such as `trie`, `dyxlat`).
-
-## Overview
-
-Most tests in strace's test suite are **integration tests** that evaluate
-system call decoders:
-1. A test program executes system calls.
-2. strace traces the test program and records output.
-3. The test framework compares the trace log against expected output.
-
-In contrast, **unit tests** directly exercise C functions and internal data
-structures without running strace:
-- The test binary links the module under test directly.
-- Test assertions evaluate functions, memory state, and return values in-process.
-- The test harness executes the compiled binary standalone via `run_prog`.
-- Exit code 0 indicates success, 77 indicates a skip, and any other
-  exit code indicates failure.
+Use a unit test for internal functions or data structures such as `trie`
+or `dyxlat`. Link the module into a standalone test driver and run it
+with `run_prog`; don't run it under strace. For trace output tests, use
+[HOWTO_TEST.md](HOWTO_TEST.md).
 
 ## Architecture and Patterns
 
@@ -112,7 +98,8 @@ check_PROGRAMS = ... <module>_test ...
 The test program links with `libtests.a` (`$(LDADD)`), which provides the
 standard test assertion and runtime functions.
 
-Remember to add `<module>_test` to `tests/.gitignore`.
+Follow the shared [registration table](HOWTO_TEST.md#test-registration)
+for the executable's ignore entry and runner registration.
 
 ### 4. Test Runner Registration (`tests/gen_tests.in`)
 
@@ -137,6 +124,9 @@ executes `../$NAME` (`../<module>_test`) directly:
 ### Running the Test
 
 Run only your unit test through the automake test harness:
+
+Build strace first and [regenerate the test rules](HOWTO_TEST.md#running-tests)
+after changing `tests/gen_tests.in`.
 
 ```bash
 make -C tests check check_PROGRAMS="<module>_test" TESTS="<module>_test.gen.test"

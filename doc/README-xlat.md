@@ -115,6 +115,9 @@ platform-specific issues.
 
 ## Directives Reference
 
+Unless `#sorted` or `#value_indexed` is selected, lookup uses linear
+search (`XT_NORMAL`) with no numeric ordering requirement.
+
 ### `#unconditional`
 
 Makes constants always defined (no conditional compilation).  Opposite:
@@ -149,9 +152,11 @@ value for the constant.
 
 ### `#sorted [sort command]`
 
-Marks xlat table as sorted by value (enables binary search).  Optional: specify
-sort command (e.g., `#sorted sort -k2,2n`).  Generates compile-time sort order
-validation using static_assert.  Sets xlat type to `XT_SORTED`.
+Marks an xlat table as sorted by numeric value for binary search
+(`XT_SORTED`). Order the entries by increasing value. `gen.sh` emits
+`static_assert` checks; it does not execute any command recorded after
+`#sorted`. For example, `#sorted sort -k2,2n` can document how to sort a
+table with decimal values in the second column.
 
 ### `#value_indexed`
 
@@ -230,6 +235,19 @@ preprocessor directives in generated code.
 
 ## Generated Output Structure
 
+### Shared Tables
+
+Tables are local by default. For a table shared by several source files,
+add the exact declaration below to `src/defs.h`, substituting the `.in`
+file's basename for `name`:
+
+```c
+extern const struct xlat name[];
+```
+
+For a shared MPERS table, use `src/mpers_xlat.h` instead. `gen.sh` checks
+these headers when deciding how to emit the table.
+
 ### Header File Structure
 
 - Include guards and standard headers
@@ -247,25 +265,6 @@ preprocessor directives in generated code.
 - `Makemodule.am`: Make rules for all xlat files
 - `.gitignore`: Ignore generated files
 - `st_check_enums.m4`: Master autoconf macro
-
-## Xlat Types and Lookup Behavior
-
-### XT_NORMAL (Default)
-
-- Linear search through array
-- No ordering requirement
-
-### XT_SORTED (with `#sorted`)
-
-- Binary search (faster for large tables)
-- Must be sorted by numeric value
-- Compile-time validation of sort order using static_assert
-
-### XT_INDEXED (with `#value_indexed`)
-
-- Direct array indexing by value
-- Fastest lookup
-- Suited to consecutive values starting at 0 or 1
 
 ## Common Patterns and Examples
 
@@ -309,7 +308,6 @@ src/xlat/watchdog_ioctl_cmds.in
 
 - Use `#unconditional` only when all constants are available in the
   headers included by the decoder
-- Use `#sorted` for large tables (>20 entries) to enable binary search
 - Check numeric values in the UAPI headers before choosing `#value_indexed`
 - Use `#enum` to generate autoconf checks for portability
 - Add comments to explain unusual constants or historical changes

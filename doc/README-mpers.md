@@ -3,24 +3,17 @@ Multi-Personality Support (MPERS)
 
 ## What Is MPERS
 
-MPERS (Multi-Personality Support) enables a single strace binary to correctly
-decode system calls from processes running different ABIs (Application Binary
-Interfaces) on the same kernel.
+MPERS (Multi-Personality Support) lets one strace binary decode several
+ABIs. Before adding a structure decoder, compare the field offsets and
+size it needs across personalities. A fixed layout does not need MPERS
+just because a compat process uses it. If only the size differs, see
+[the size-only pattern](#mpers-for-struct-size-only).
 
 For example, on x86_64:
 - 64-bit native processes (x86_64 ABI)
 - 32-bit processes (i386 ABI, via compat layer)
 - x32 processes (x32 ABI - 32-bit pointers with 64-bit syscalls)
 
-The challenge: structure layouts differ between these ABIs. A `struct stat`
-in i386 has different sizes and field offsets than in x86_64. To decode
-syscall arguments correctly, strace needs to know which personality the
-traced process is using and apply the corresponding structure definitions.
-
-MPERS solves this by compiling certain decoder files multiple times - once
-for each personality - with different compiler flags that produce different
-structure layouts. The resulting object files are linked into libmpers-m32.a
-(for 32-bit personality) and libmpers-mx32.a (for x32 personality) libraries.
 
 ## Which Architectures Use MPERS
 

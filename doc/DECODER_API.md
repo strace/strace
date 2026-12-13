@@ -41,7 +41,8 @@ Return values can be combined: `return RVAL_DECODED | RVAL_FD;`
 For one-phase decoders, return `RVAL_DECODED`. For two-phase decoders,
 return `0` from `entering()` to get called again at `exiting()`.
 
-See [GLOSSARY.md](GLOSSARY.md) for detailed return value semantics.
+For the phase-dependent `argp` contract, see
+[ioctl decoder return values](HOWTO_ADD_IOCTL.md#decoder-return-values).
 
 ### Syscall State Queries
 
@@ -964,10 +965,13 @@ SYS_FUNC(getpid)
 
 ## Quick Tips
 
-1. Always use `umove_or_printaddr()` to safely fetch structures from
-   tracee memory
-2. Check `syserror()` in `exiting()` before decoding output structures
+1. Use `umove_or_printaddr()` when the address is the fallback on a
+   failed fetch. Use `tfetch_obj()` when the caller decides what to print.
+2. Check `syserror()` before decoding output on exit. Use the
+   [ignore-syserror helpers](#ignore-syserror-variants) only when the
+   syscall contract makes the data meaningful despite failure.
 3. Use xlat translations instead of raw numbers for constants and flags
 4. Use `PRINT_FIELD_*` macros instead of manual formatting
 5. Call `tprint_struct_next()` between structure fields
-6. Call `tprint_arg_next()` between syscall arguments
+6. Use `tprints_arg_next_name()` when a following argument has a name;
+   it also prints the separator.

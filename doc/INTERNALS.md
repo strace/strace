@@ -386,34 +386,16 @@ the original syscall from executing.
 
 ### Xlat Translation System
 
-The xlat system converts numeric constants to symbolic names. Input
-files (`src/xlat/*.in`) are processed by `gen.sh` to generate C headers
-with lookup tables.
-
-Printing functions like `printxval()` (exclusive values) and
-`printflags()` (OR-able flags) perform table lookups with support for
-multiple output styles (`-Xabbrev`, `-Xverbose`, `-Xraw`).
-
-For comprehensive xlat documentation, see
-[README-xlat.md](README-xlat.md). For xlat printing API, see
-[DECODER_API.md](DECODER_API.md).
+Decoders pass generated xlat tables to printers in `src/xlat.c`, which
+apply lookup and output style. See [the xlat format](README-xlat.md)
+and [the printer API](DECODER_API.md#xlat-translation-printing).
 
 ### Multi-Personality (MPERS)
 
-On architectures like x86_64, a single kernel can run binaries of
-different ABIs (64-bit, 32-bit i386, 32-bit x32). Struct layouts differ
-between these ABIs.
-
-**The Problem:** When decoding a `stat()` syscall from a 32-bit tracee
-on 64-bit strace, we must use the 32-bit struct layout, not the native
-64-bit layout.
-
-**The Solution:** MPERS compiles certain files multiple times with
-different `-m32`/`-mx32` flags. The objects are linked into
-`libmpers-m32.a` and `libmpers-mx32.a`. At runtime, strace selects the
-correct decoder based on the tracee's personality.
-
-For implementation details, see [README-mpers.md](README-mpers.md).
+The syscall path selects the tracee personality before decoding.
+Personality-specific dispatch then selects the printer or fetcher for
+that ABI. See [README-mpers.md](README-mpers.md) for layout extraction,
+build rules, and decoder changes.
 
 ### Netlink Decoding
 
