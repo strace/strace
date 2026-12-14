@@ -133,8 +133,8 @@ decode_nha_res_bucket(struct tcb *const tcp,
 static const nla_decoder_t nha_group_stats_entry_nla_decoders[] = {
 	[NHA_GROUP_STATS_ENTRY_UNSPEC]		= NULL,
 	[NHA_GROUP_STATS_ENTRY_ID]		= decode_nla_u32,
-	[NHA_GROUP_STATS_ENTRY_PACKETS]		= decode_nla_u64,
-	[NHA_GROUP_STATS_ENTRY_PACKETS_HW]	= decode_nla_u64,
+	[NHA_GROUP_STATS_ENTRY_PACKETS]		= decode_nla_uint,
+	[NHA_GROUP_STATS_ENTRY_PACKETS_HW]	= decode_nla_uint,
 };
 
 static bool
@@ -143,10 +143,15 @@ decode_nha_group_stats_entry(struct tcb *const tcp,
 			      const unsigned int len,
 			      const void *const opaque_data)
 {
-	decode_nlattr(tcp, addr, len, rtnl_nha_group_stats_entry_attrs,
-		      "NHA_GROUP_STATS_ENTRY_???",
-		      ARRSZ_PAIR(nha_group_stats_entry_nla_decoders),
-		      opaque_data);
+	static const unsigned int complete_types[] = {
+		NHA_GROUP_STATS_ENTRY_PACKETS, NHA_GROUP_STATS_ENTRY_PACKETS_HW,
+	};
+
+	decode_nlattr_with_complete_types(
+		tcp, addr, len, rtnl_nha_group_stats_entry_attrs,
+		"NHA_GROUP_STATS_ENTRY_???",
+		ARRSZ_PAIR(nha_group_stats_entry_nla_decoders),
+		opaque_data, ARRSZ_PAIR(complete_types));
 
 	return true;
 }

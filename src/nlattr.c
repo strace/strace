@@ -560,6 +560,19 @@ DECODE_NLA_INTEGER(s16, int16_t, PRINT_VAL_D)
 DECODE_NLA_INTEGER(s32, int32_t, PRINT_VAL_D)
 DECODE_NLA_INTEGER(s64, int64_t, PRINT_VAL_D)
 
+DECL_NLA(uint)
+{
+	/* nla_put_uint() emits a u32 when the value fits, otherwise a u64. */
+	switch (len) {
+	case sizeof(uint32_t):
+		return decode_nla_u32(tcp, addr, len, opaque_data);
+	case sizeof(uint64_t):
+		return decode_nla_u64(tcp, addr, len, opaque_data);
+	default:
+		return false;
+	}
+}
+
 DECL_NLA(xint)
 {
 	nla_decoder_t f = NULL;

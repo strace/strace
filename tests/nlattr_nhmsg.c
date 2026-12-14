@@ -543,17 +543,17 @@ main(void)
 			 ARG_XLAT_KNOWN(0x1, "NHA_GROUP_STATS_ENTRY_ID"),
 			 pattern, 2);
 
-	/* u64: NHA_GROUP_STATS_ENTRY_PACKETS, NHA_GROUP_STATS_ENTRY_PACKETS_HW */
-	static const struct strval32 entry_u64_attrs[] = {
+	/* Variable-width packet counters. */
+	static const struct strval32 entry_uint_attrs[] = {
 		{ ARG_XLAT_KNOWN(0x2, "NHA_GROUP_STATS_ENTRY_PACKETS") },
 		{ ARG_XLAT_KNOWN(0x3, "NHA_GROUP_STATS_ENTRY_PACKETS_HW") },
 	};
-	for (size_t i = 0; i < ARRAY_SIZE(entry_u64_attrs); i++) {
-		check_u64_nlattr(fd, nlh0, hdrlen,
-				 init_nhmsg_grp_stats_entry,
-				 print_nhmsg_grp_stats_entry,
-				 entry_u64_attrs[i].val,
-				 entry_u64_attrs[i].str, pattern, 2);
+	for (size_t i = 0; i < ARRAY_SIZE(entry_uint_attrs); i++) {
+		check_uint_nlattr(fd, nlh0, hdrlen,
+				  init_nhmsg_grp_stats_entry,
+				  print_nhmsg_grp_stats_entry,
+				  entry_uint_attrs[i].val,
+				  entry_uint_attrs[i].str, pattern, 2);
 	}
 
 

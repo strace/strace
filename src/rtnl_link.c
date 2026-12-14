@@ -1781,7 +1781,7 @@ static const nla_decoder_t ifinfomsg_nla_decoders[] = {
 	[IFLA_DEVLINK_PORT]	= decode_nla_u32,
 	[IFLA_GSO_IPV4_MAX_SIZE]	= decode_nla_u32,
 	[IFLA_GRO_IPV4_MAX_SIZE]	= decode_nla_u32,
-	[IFLA_MAX_PACING_OFFLOAD_HORIZON]	= decode_nla_u64,
+	[IFLA_MAX_PACING_OFFLOAD_HORIZON]	= decode_nla_uint,
 	[IFLA_NETNS_IMMUTABLE]	= decode_nla_u8,
 	[IFLA_HEADROOM]		= decode_nla_u16,
 	[IFLA_TAILROOM]		= decode_nla_u16,
@@ -1819,9 +1819,14 @@ DECL_NETLINK_ROUTE_DECODER(decode_ifinfomsg)
 
 	offset = NLMSG_ALIGN(sizeof(ifinfo));
 	if (decode_nla && len > offset) {
+		static const unsigned int complete_types[] = {
+			IFLA_MAX_PACING_OFFLOAD_HORIZON,
+		};
+
 		tprint_array_element_next();
-		decode_nlattr(tcp, addr + offset, len - offset,
-			      rtnl_link_attrs, "IFLA_???",
-			      ARRSZ_PAIR(ifinfomsg_nla_decoders), &ifinfo);
+		decode_nlattr_with_complete_types(
+			tcp, addr + offset, len - offset, rtnl_link_attrs,
+			"IFLA_???", ARRSZ_PAIR(ifinfomsg_nla_decoders),
+			&ifinfo, ARRSZ_PAIR(complete_types));
 	}
 }

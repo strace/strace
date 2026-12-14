@@ -283,6 +283,21 @@ print_sockfd(int sockfd, const char *pfx, const char *sfx)
 		for (size_t i = 0; i < (depth_); ++i)			\
 			printf("]"))
 
+/* Clip the child at the end of its enclosing attribute sequence. */
+#define TEST_NESTED_NLATTR_CLIPPED_(fd_, nlh0_, hdrlen_,		\
+				    init_msg_, print_msg_,		\
+				    nla_type_, nla_type_str_,		\
+				    declared_, src_, available_, depth_) \
+	TEST_NLATTR_EX_((fd_), (nlh0_) - NLA_HDRLEN * (depth_),		\
+			(hdrlen_) + NLA_HDRLEN * (depth_),		\
+			(init_msg_), (print_msg_),			\
+			(nla_type_), (nla_type_str_),			\
+			(declared_), (available_),			\
+			(src_), (available_),				\
+			print_quoted_hex((src_), (available_));		\
+			for (size_t i = 0; i < (depth_); ++i)		\
+				printf("]"))
+
 #define TEST_NESTED_NLATTR_OBJECT_EX_MINSZ_(fd_, nlh0_, hdrlen_,	\
 					    init_msg_, print_msg_,	\
 					    nla_type_, nla_type_str_,	\
@@ -468,6 +483,56 @@ DEF_NLATTR_INTEGER_CHECK_(u64, uint64_t, "%" PRIu64)
 DEF_NLATTR_INTEGER_CHECK_(x8, uint8_t, "%#hhx")
 DEF_NLATTR_INTEGER_CHECK_(x16, uint16_t, "%#hx")
 DEF_NLATTR_INTEGER_CHECK_(x32, uint32_t, "%#x")
+
+static inline void
+check_uint_nlattr(int fd, void *nlh0, size_t hdrlen,
+		  void (*init_msg)(struct nlmsghdr *, unsigned int),
+		  void (*print_msg)(unsigned int),
+		  unsigned int nla_type, const char *nla_type_str,
+		  const void *pattern, size_t depth)
+{
+	static const uint32_t u32_vals[] = {
+		0, 1, UINT32_C(0xbeeffeed), UINT32_MAX,
+	};
+	static const uint64_t u64_vals[] = {
+		0, 1, UINT64_C(0x100000000), UINT64_C(0xdeadfacebeeffeed),
+		UINT64_MAX,
+	};
+
+	for (size_t i = 0; i < ARRAY_SIZE(u32_vals); ++i) {
+		TEST_NESTED_NLATTR_OBJECT_EX_(fd, nlh0, hdrlen,
+					      init_msg, print_msg,
+					      nla_type, nla_type_str,
+					      pattern, u32_vals[i],
+					      print_quoted_hex, depth,
+					      printf("%" PRIu32, u32_vals[i]));
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(u64_vals); ++i) {
+		TEST_NESTED_NLATTR_OBJECT_EX_(fd, nlh0, hdrlen,
+					      init_msg, print_msg,
+					      nla_type, nla_type_str,
+					      pattern, u64_vals[i],
+					      print_quoted_hex, depth,
+					      printf("%" PRIu64, u64_vals[i]));
+	}
+
+	TEST_NESTED_NLATTR_CLIPPED_(fd, nlh0, hdrlen, init_msg, print_msg,
+				   nla_type, nla_type_str, 8, pattern, 4,
+				   depth);
+	TEST_NESTED_NLATTR_CLIPPED_(fd, nlh0, hdrlen, init_msg, print_msg,
+				   nla_type, nla_type_str, 12, pattern, 8,
+				   depth);
+
+	/* Unlike fixed-width integers, NLA_UINT has no trailing bytes. */
+	static const unsigned int invalid_sizes[] = { 1, 2, 5, 6, 9, 12, 16 };
+	for (size_t i = 0; i < ARRAY_SIZE(invalid_sizes); ++i) {
+		const unsigned int size = invalid_sizes[i];
+		TEST_NESTED_NLATTR_(fd, nlh0, hdrlen, init_msg, print_msg,
+				    nla_type, nla_type_str,
+				    size, pattern, size, depth,
+				    print_quoted_hex(pattern, size));
+	}
+}
 
 #define TEST_NLATTR_VAL(type_, fd_, nlh0_, hdrlen_,			\
 			init_msg_, print_msg_,				\

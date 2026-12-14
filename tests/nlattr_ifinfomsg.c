@@ -546,6 +546,9 @@ main(void)
 			     printf("..."));
 	}
 
+	TEST_NLATTR_VAL(uint, fd, nlh0, hdrlen, init_ifinfomsg, print_ifinfomsg,
+			IFLA_MAX_PACING_OFFLOAD_HORIZON, pattern, 0);
+
 	puts("+++ exited with 0 +++");
 	return 0;
 }
