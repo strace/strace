@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#define TEST_NLATTR_MSG_FLAGS (MSG_OOB | MSG_DONTWAIT)
+#define TEST_NLATTR_MSG_FLAGS_STR "MSG_OOB|MSG_DONTWAIT"
 #include "test_nlattr.h"
 #include <linux/ip.h>
 #include <linux/rtnetlink.h>
@@ -85,6 +87,134 @@ DEF_NLATTR_RTMSG_FUNCS(rtmsg, AF_UNIX)
 DEF_NLATTR_RTMSG_FUNCS(rtmsg_inet, AF_INET)
 DEF_NLATTR_RTMSG_FUNCS(rtmsg_inet6, AF_INET6)
 
+static uint8_t route_family;
+static uint8_t route_type;
+static bool route_request;
+static struct strval32 route_msg_type = { ARG_STR(RTM_NEWROUTE) };
+
+static void
+init_route_expiry(struct nlmsghdr *nlh, unsigned int len)
+{
+	SET_STRUCT(struct nlmsghdr, nlh,
+		   .nlmsg_len = len, .nlmsg_type = route_msg_type.val,
+		   .nlmsg_flags = route_request ? NLM_F_REQUEST : 0);
+	struct rtmsg *rtm = NLMSG_DATA(nlh);
+	SET_STRUCT(struct rtmsg, rtm,
+		   .rtm_family = route_family, .rtm_type = route_type);
+}
+
+static void
+print_route_expiry(unsigned int len)
+{
+	printf("{nlmsg_len=%u, nlmsg_type=%s, nlmsg_flags=%s"
+	       ", nlmsg_seq=0, nlmsg_pid=0}, {rtm_family=",
+	       len, route_msg_type.str, route_request ? "NLM_F_REQUEST" : "0");
+	if (route_family == AF_INET)
+		printf("AF_INET");
+	else if (route_family == AF_INET6)
+		printf("AF_INET6");
+	else
+		printf("%#x /* AF_??? */", route_family);
+	printf(", rtm_dst_len=0, rtm_src_len=0, rtm_tos=0"
+	       ", rtm_table=RT_TABLE_UNSPEC, rtm_protocol=RTPROT_UNSPEC"
+	       ", rtm_scope=RT_SCOPE_UNIVERSE, rtm_type=%s, rtm_flags=0}",
+	       route_type == RTN_MULTICAST ? "RTN_MULTICAST" :
+	       route_type == RTN_UNICAST ? "RTN_UNICAST" : "RTN_UNSPEC");
+}
+
+static void
+test_route_expiry(int fd, void *nlh0, unsigned int hdrlen)
+{
+	static const uint32_t lifetime = 12345;
+	static const uint64_t ticks = UINT64_C(0x100000001);
+	char multipath[RTNH_ALIGN(sizeof(struct rtnexthop)) + NLA_HDRLEN
+		       + sizeof(lifetime)] = { 0 };
+	const struct rtnexthop nh = { .rtnh_len = sizeof(multipath) };
+	const struct nlattr expires = {
+		.nla_type = RTA_EXPIRES,
+		.nla_len = NLA_HDRLEN + sizeof(ticks),
+	};
+	const unsigned int nh_len = RTNH_ALIGN(sizeof(nh));
+
+	/* Only the child attribute, not its enclosing nexthop, is clipped. */
+	memcpy(multipath, &nh, sizeof(nh));
+	memcpy(multipath + nh_len, &expires, sizeof(expires));
+	memcpy(multipath + nh_len + NLA_HDRLEN, &lifetime, sizeof(lifetime));
+
+	route_family = AF_INET6;
+	route_request = true;
+	static const struct strval32 requests[] = {
+		{ ARG_STR(RTM_NEWROUTE) }, { ARG_STR(RTM_DELROUTE) },
+	};
+	for (size_t i = 0; i < ARRAY_SIZE(requests); ++i) {
+		route_msg_type = requests[i];
+		TEST_NLATTR(fd, nlh0, hdrlen,
+			    init_route_expiry, print_route_expiry,
+			    RTA_EXPIRES, sizeof(lifetime), &lifetime,
+			    sizeof(lifetime), printf("%" PRIu32, lifetime));
+		TEST_NLATTR(fd, nlh0, hdrlen,
+			    init_route_expiry, print_route_expiry,
+			    RTA_EXPIRES, sizeof(ticks), &ticks, sizeof(ticks),
+			    print_quoted_hex(&ticks, sizeof(ticks)));
+		TEST_NLATTR_EX_(fd, nlh0, hdrlen,
+				init_route_expiry, print_route_expiry,
+				RTA_EXPIRES, "RTA_EXPIRES", 8, sizeof(lifetime),
+				&lifetime, sizeof(lifetime),
+				print_quoted_hex(&lifetime, sizeof(lifetime)));
+		TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry,
+			    print_route_expiry, RTA_MULTIPATH,
+			    sizeof(multipath), multipath, sizeof(multipath),
+			    printf("[{rtnh_len=%u, rtnh_flags=0, rtnh_hops=0"
+				   ", rtnh_ifindex=0}"
+				   ", [{nla_len=%u, nla_type=RTA_EXPIRES}, ",
+				   nh.rtnh_len, expires.nla_len);
+			    print_quoted_hex(&lifetime, sizeof(lifetime));
+			    printf("]]"));
+	}
+
+	route_msg_type = requests[0];
+	route_request = false;
+	route_type = RTN_MULTICAST;
+	static const uint8_t multicast_families[] = {
+		AF_INET, AF_INET6, RTNL_FAMILY_IPMR, RTNL_FAMILY_IP6MR,
+	};
+	for (size_t i = 0; i < ARRAY_SIZE(multicast_families); ++i) {
+		route_family = multicast_families[i];
+		TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry,
+			    print_route_expiry, RTA_EXPIRES, sizeof(ticks),
+			    &ticks, sizeof(ticks), printf("%" PRIu64, ticks));
+	}
+
+	route_msg_type = requests[1];
+	TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry, print_route_expiry,
+		    RTA_EXPIRES, sizeof(ticks), &ticks, sizeof(ticks),
+		    printf("%" PRIu64, ticks));
+	route_msg_type = (struct strval32) { ARG_STR(RTM_GETROUTE) };
+	TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry, print_route_expiry,
+		    RTA_EXPIRES, sizeof(ticks), &ticks, sizeof(ticks),
+		    print_quoted_hex(&ticks, sizeof(ticks)));
+	route_msg_type = requests[0];
+	route_type = RTN_UNICAST;
+	TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry, print_route_expiry,
+		    RTA_EXPIRES, sizeof(ticks), &ticks, sizeof(ticks),
+		    print_quoted_hex(&ticks, sizeof(ticks)));
+
+	route_family = AF_INET6;
+	route_type = RTN_MULTICAST;
+	TEST_NLATTR_EX_(fd, nlh0, hdrlen, init_route_expiry, print_route_expiry,
+			RTA_EXPIRES, "RTA_EXPIRES", 12, sizeof(ticks),
+			&ticks, sizeof(ticks),
+			print_quoted_hex(&ticks, sizeof(ticks)));
+	TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry, print_route_expiry,
+		    RTA_EXPIRES, sizeof(lifetime), &lifetime, sizeof(lifetime),
+		    print_quoted_hex(&lifetime, sizeof(lifetime)));
+
+	route_type = RTN_UNICAST;
+	TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry, print_route_expiry,
+		    RTA_EXPIRES, sizeof(ticks), &ticks, sizeof(ticks),
+		    print_quoted_hex(&ticks, sizeof(ticks)));
+}
+
 int
 main(void)
 {
@@ -100,6 +230,7 @@ main(void)
 	static char pattern[4096];
 	fill_memory_ex(pattern, sizeof(pattern), 'a', 'z' - 'a' + 1);
 
+	test_route_expiry(fd, nlh0, hdrlen);
 	static const uint16_t port = BE16(0x1234);
 	TEST_NLATTR_OBJECT(fd, nlh0, hdrlen, init_rtmsg_inet, print_rtmsg_inet,
 			   RTA_SPORT, pattern, port, printf("htons(4660)"));

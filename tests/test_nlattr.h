@@ -66,6 +66,11 @@ print_sockfd(int sockfd, const char *pfx, const char *sfx)
 #endif
 }
 
+#ifndef TEST_NLATTR_MSG_FLAGS
+# define TEST_NLATTR_MSG_FLAGS MSG_DONTWAIT
+# define TEST_NLATTR_MSG_FLAGS_STR "MSG_DONTWAIT"
+#endif
+
 #define TEST_NLATTR_EX_(fd_, nlh0_, hdrlen_,				\
 		     init_msg_, print_msg_,				\
 		     nla_type_, nla_type_str_,				\
@@ -87,7 +92,8 @@ print_sockfd(int sockfd, const char *pfx, const char *sfx)
 									\
 		const char *const errstr =				\
 			sprintrc(sendto((fd_), nlh, msg_len,		\
-					MSG_DONTWAIT, NULL, 0));	\
+					TEST_NLATTR_MSG_FLAGS,	\
+					NULL, 0));			\
 									\
 		print_sockfd((fd_), "sendto(", ", [");			\
 		(print_msg_)(msg_len);					\
@@ -100,7 +106,9 @@ print_sockfd(int sockfd, const char *pfx, const char *sfx)
 			printf("]");					\
 									\
 		printf("]], %u, " XLAT_FMT ", NULL, 0) = %s\n",		\
-		       msg_len, XLAT_ARGS(MSG_DONTWAIT), errstr);	\
+		       msg_len, XLAT_SEL(TEST_NLATTR_MSG_FLAGS,		\
+					 TEST_NLATTR_MSG_FLAGS_STR),	\
+		       errstr);						\
 	} while (0)
 
 #define TEST_NLATTR_(fd_, nlh0_, hdrlen_,				\

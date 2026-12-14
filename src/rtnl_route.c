@@ -11,6 +11,7 @@
 #include "netlink_route.h"
 #include "nlattr.h"
 
+#include <sys/socket.h>
 #include <linux/ip.h>
 #include <linux/rtnetlink.h>
 
@@ -23,6 +24,7 @@
 #include "xlat/routing_types.h"
 #include "xlat/rt_del_reason.h"
 #include "xlat/rtnl_route_attrs.h"
+#include "xlat/rtnl_family.h"
 #include "xlat/rtnl_rta_metrics_attrs.h"
 
 DECL_NLA(rt_class)
@@ -47,15 +49,20 @@ DECL_NLA(rt_proto)
 	return true;
 }
 
+struct route_attr_ctx {
+	const struct nlmsghdr *nlh;
+	uint8_t family;
+	uint8_t type;
+};
+
 static bool
 decode_route_addr(struct tcb *const tcp,
 		  const kernel_ulong_t addr,
 		  const unsigned int len,
 		  const void *const opaque_data)
 {
-	const struct rtmsg *const rtmsg = opaque_data;
-
-	decode_inet_addr(tcp, addr, len, rtmsg->rtm_family, NULL);
+	const struct route_attr_ctx *const ctx = opaque_data;
+	decode_inet_addr(tcp, addr, len, ctx->family, NULL);
 
 	return true;
 }
@@ -208,6 +215,35 @@ decode_rta_del_reason(struct tcb *const tcp,
 	return decode_nla_xval(tcp, addr, len, &opts);
 }
 
+static
+DECL_NLA(rta_expires)
+{
+	const struct route_attr_ctx *const ctx = opaque_data;
+	const bool request = ctx->nlh->nlmsg_flags & NLM_F_REQUEST;
+
+	/* IPv6 route adds and deletes both use rtm_to_fib6_config(). */
+	if (request && (ctx->nlh->nlmsg_type == RTM_NEWROUTE
+			|| ctx->nlh->nlmsg_type == RTM_DELROUTE)
+	    && ctx->family == AF_INET6 && len == sizeof(uint32_t))
+		return decode_nla_u32(tcp, addr, len, NULL);
+
+	/*
+	 * IPv4 and IPv6 multicast route lookups can append RTA_EXPIRES
+	 * via mr_fill_mroute() without changing the address family.
+	 */
+	const bool mroute = (ctx->family == RTNL_FAMILY_IPMR
+			     || ctx->family == RTNL_FAMILY_IP6MR)
+			    && (ctx->nlh->nlmsg_type == RTM_NEWROUTE
+				|| ctx->nlh->nlmsg_type == RTM_DELROUTE);
+	const bool lookup = (ctx->family == AF_INET || ctx->family == AF_INET6)
+			    && ctx->nlh->nlmsg_type == RTM_NEWROUTE;
+	if (!request && ctx->type == RTN_MULTICAST && len == sizeof(uint64_t)
+	    && (mroute || lookup))
+		return decode_nla_u64(tcp, addr, len, NULL);
+
+	return false;
+}
+
 static const nla_decoder_t rtmsg_nla_decoders[] = {
 	[RTA_DST]		= decode_route_addr,
 	[RTA_SRC]		= decode_route_addr,
@@ -231,7 +267,7 @@ static const nla_decoder_t rtmsg_nla_decoders[] = {
 	[RTA_PREF]		= decode_nla_u8,
 	[RTA_ENCAP_TYPE]	= decode_nla_lwt_encap_type,
 	[RTA_ENCAP]		= NULL, /* unimplemented */
-	[RTA_EXPIRES]		= decode_nla_u64,
+	[RTA_EXPIRES]		= decode_nla_rta_expires,
 	[RTA_PAD]		= NULL,
 	[RTA_UID]		= decode_nla_u32,
 	[RTA_TTL_PROPAGATE]	= decode_nla_u8,
@@ -242,6 +278,19 @@ static const nla_decoder_t rtmsg_nla_decoders[] = {
 	[RTA_FLOWLABEL]		= decode_nla_be32,
 	[RTA_DEL_REASON]	= decode_rta_del_reason,
 };
+
+static void
+decode_route_attrs(struct tcb *const tcp, const kernel_ulong_t addr,
+		   const unsigned int len,
+		   const struct route_attr_ctx *const ctx)
+{
+	static const unsigned int complete_types[] = { RTA_EXPIRES };
+
+	decode_nlattr_with_complete_types(
+		tcp, addr, len, rtnl_route_attrs, "RTA_???",
+		ARRSZ_PAIR(rtmsg_nla_decoders), ctx,
+		ARRSZ_PAIR(complete_types));
+}
 
 /*
  * RTA_MULTIPATH payload is a list of struct rtnexthop-headed RTA_* netlink
@@ -298,11 +347,8 @@ decode_rta_multipath(struct tcb *const tcp,
 
 		if (rtnh_len > offset) {
 			tprint_array_element_next();
-			decode_nlattr(tcp, cur + offset, rtnh_len - offset,
-				      rtnl_route_attrs, "RTA_???",
-				      rtmsg_nla_decoders,
-				      ARRAY_SIZE(rtmsg_nla_decoders),
-				      opaque_data);
+			decode_route_attrs(tcp, cur + offset, rtnh_len - offset,
+					   opaque_data);
 		}
 
 		if (rtnh_len > offset) {
@@ -369,10 +415,12 @@ DECL_NETLINK_ROUTE_DECODER(decode_rtmsg)
 
 	offset = NLMSG_ALIGN(sizeof(rtmsg));
 	if (decode_nla && len > offset) {
+		const struct route_attr_ctx ctx = {
+			.nlh = nlmsghdr,
+			.family = rtmsg.rtm_family,
+			.type = rtmsg.rtm_type,
+		};
 		tprint_array_element_next();
-		decode_nlattr(tcp, addr + offset, len - offset,
-			      rtnl_route_attrs, "RTA_???",
-			      rtmsg_nla_decoders,
-			      ARRAY_SIZE(rtmsg_nla_decoders), &rtmsg);
+		decode_route_attrs(tcp, addr + offset, len - offset, &ctx);
 	}
 }
