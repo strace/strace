@@ -113,6 +113,10 @@ print_route_expiry(unsigned int len)
 		printf("AF_INET");
 	else if (route_family == AF_INET6)
 		printf("AF_INET6");
+	else if (route_family == RTNL_FAMILY_IPMR)
+		printf("RTNL_FAMILY_IPMR");
+	else if (route_family == RTNL_FAMILY_IP6MR)
+		printf("RTNL_FAMILY_IP6MR");
 	else
 		printf("%#x /* AF_??? */", route_family);
 	printf(", rtm_dst_len=0, rtm_src_len=0, rtm_tos=0"
@@ -208,11 +212,53 @@ test_route_expiry(int fd, void *nlh0, unsigned int hdrlen)
 	TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry, print_route_expiry,
 		    RTA_EXPIRES, sizeof(lifetime), &lifetime, sizeof(lifetime),
 		    print_quoted_hex(&lifetime, sizeof(lifetime)));
+}
 
-	route_type = RTN_UNICAST;
-	TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry, print_route_expiry,
-		    RTA_EXPIRES, sizeof(ticks), &ticks, sizeof(ticks),
-		    print_quoted_hex(&ticks, sizeof(ticks)));
+static void
+test_multicast_route_addrs(int fd, void *nlh0, unsigned int hdrlen)
+{
+	static const struct {
+		unsigned int family;
+		unsigned int len;
+		unsigned char addr[17];
+		const char *str;
+	} cases[] = {
+		{ .family = RTNL_FAMILY_IPMR, .len = 4,
+		  .addr = { 239, 1, 2, 3 }, .str = "inet_addr(\"239.1.2.3\")" },
+		{ .family = RTNL_FAMILY_IP6MR, .len = 16,
+		  .addr = { 0xff, 0x02, [15] = 1 },
+		  .str = "inet_pton(AF_INET6, \"ff02::1\")" },
+	};
+
+	route_msg_type = (struct strval32) { ARG_STR(RTM_NEWROUTE) };
+	route_request = false;
+	route_type = RTN_MULTICAST;
+
+	for (size_t i = 0; i < ARRAY_SIZE(cases); ++i) {
+		route_family = cases[i].family;
+		const unsigned int len = cases[i].len;
+		const unsigned char *addr = cases[i].addr;
+
+		TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry,
+			    print_route_expiry, RTA_DST, len, addr, len,
+			    printf("%s", cases[i].str));
+		TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry,
+			    print_route_expiry, RTA_SRC, len, addr, len,
+			    printf("%s", cases[i].str));
+		TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry,
+			    print_route_expiry, RTA_DST, len + 1, addr, len + 1,
+			    print_quoted_hex(addr, len + 1));
+		TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry,
+			    print_route_expiry, RTA_SRC, len - 1, addr, len - 1,
+			    print_quoted_hex(addr, len - 1));
+		TEST_NLATTR_EX_(fd, nlh0, hdrlen, init_route_expiry,
+				print_route_expiry, RTA_SRC, "RTA_SRC",
+				len + 1, len, addr, len,
+				print_quoted_hex(addr, len));
+		TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry,
+			    print_route_expiry, RTA_GATEWAY, len, addr, len,
+			    print_quoted_hex(addr, len));
+	}
 }
 
 int
@@ -231,6 +277,7 @@ main(void)
 	fill_memory_ex(pattern, sizeof(pattern), 'a', 'z' - 'a' + 1);
 
 	test_route_expiry(fd, nlh0, hdrlen);
+	test_multicast_route_addrs(fd, nlh0, hdrlen);
 	static const uint16_t port = BE16(0x1234);
 	TEST_NLATTR_OBJECT(fd, nlh0, hdrlen, init_rtmsg_inet, print_rtmsg_inet,
 			   RTA_SPORT, pattern, port, printf("htons(4660)"));

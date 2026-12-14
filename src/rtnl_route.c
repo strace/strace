@@ -11,6 +11,7 @@
 #include "netlink_route.h"
 #include "nlattr.h"
 
+#include <netinet/in.h>
 #include <sys/socket.h>
 #include <linux/ip.h>
 #include <linux/rtnetlink.h>
@@ -62,9 +63,26 @@ decode_route_addr(struct tcb *const tcp,
 		  const void *const opaque_data)
 {
 	const struct route_attr_ctx *const ctx = opaque_data;
+
 	decode_inet_addr(tcp, addr, len, ctx->family, NULL);
 
 	return true;
+}
+
+static
+DECL_NLA(route_prefix)
+{
+	const struct route_attr_ctx *const ctx = opaque_data;
+
+	/* The multicast routing families use IP addresses for RTA_DST/SRC. */
+	if (ctx->family == RTNL_FAMILY_IPMR)
+		return len == sizeof(struct in_addr)
+		       && decode_nla_in_addr(tcp, addr, len, NULL);
+	if (ctx->family == RTNL_FAMILY_IP6MR)
+		return len == sizeof(struct in6_addr)
+		       && decode_nla_in6_addr(tcp, addr, len, NULL);
+
+	return decode_route_addr(tcp, addr, len, ctx);
 }
 
 static const nla_decoder_t rta_metrics_nla_decoders[] = {
@@ -245,8 +263,8 @@ DECL_NLA(rta_expires)
 }
 
 static const nla_decoder_t rtmsg_nla_decoders[] = {
-	[RTA_DST]		= decode_route_addr,
-	[RTA_SRC]		= decode_route_addr,
+	[RTA_DST]		= decode_nla_route_prefix,
+	[RTA_SRC]		= decode_nla_route_prefix,
 	[RTA_IIF]		= decode_nla_ifindex,
 	[RTA_OIF]		= decode_nla_ifindex,
 	[RTA_GATEWAY]		= decode_route_addr,
@@ -285,11 +303,18 @@ decode_route_attrs(struct tcb *const tcp, const kernel_ulong_t addr,
 		   const struct route_attr_ctx *const ctx)
 {
 	static const unsigned int complete_types[] = { RTA_EXPIRES };
+	static const unsigned int complete_mroute_types[] = {
+		RTA_EXPIRES, RTA_DST, RTA_SRC,
+	};
+	const bool mroute = ctx->family == RTNL_FAMILY_IPMR
+			    || ctx->family == RTNL_FAMILY_IP6MR;
 
 	decode_nlattr_with_complete_types(
 		tcp, addr, len, rtnl_route_attrs, "RTA_???",
 		ARRSZ_PAIR(rtmsg_nla_decoders), ctx,
-		ARRSZ_PAIR(complete_types));
+		mroute ? complete_mroute_types : complete_types,
+		mroute ? ARRAY_SIZE(complete_mroute_types)
+		       : ARRAY_SIZE(complete_types));
 }
 
 /*
@@ -379,7 +404,7 @@ DECL_NETLINK_ROUTE_DECODER(decode_rtmsg)
 	bool decode_nla = false;
 
 	tprint_struct_begin();
-	PRINT_FIELD_XVAL(rtmsg, rtm_family, addrfams, "AF_???");
+	PRINT_FIELD_XVALS(rtmsg, rtm_family, "AF_???", rtnl_family, addrfams);
 	tprint_struct_next();
 
 	if (len >= sizeof(rtmsg)) {

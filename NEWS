@@ -41,8 +41,8 @@ Noteworthy changes in release ?.? (????-??-??)
   * Fixed decoding of Netlink extended ACK attributes after a padded request.
   * Corrected printing of Netlink port IDs as unsigned values without PID
     namespace translation.
-  * Corrected decoding of lookup ports and expiry values in Netlink
-    route messages.
+  * Corrected decoding of lookup ports, expiry values, and multicast
+    source and destination addresses in Netlink route messages.
   * Fixed a tracing failure during process termination caused by mistaking
     an unavailable signal-delivery-stop for a group-stop.
   * Fixed -yy PTY endpoint annotations for file descriptors belonging to another

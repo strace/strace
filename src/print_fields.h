@@ -342,6 +342,13 @@ extern void tprint_io_dump_iov_end(void);
 			    (dflt_));					\
 	} while (0)
 
+# define PRINT_FIELD_XVALS(where_, field_, dflt_, ...)			\
+	do {								\
+		tprints_field_name(#field_);				\
+		printxvals(zero_extend_signed_to_ull((where_).field_),	\
+			   (dflt_), __VA_ARGS__, NULL);			\
+	} while (0)
+
 # define PRINT_FIELD_XVAL_VERBOSE(where_, field_, xlat_, dflt_)		\
 	do {								\
 		tprints_field_name(#field_);				\
