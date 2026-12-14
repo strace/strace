@@ -114,7 +114,7 @@ decode_rta_cacheinfo(struct tcb *const tcp,
 		tprint_struct_next();
 		PRINT_FIELD_U(ci, rta_lastuse);
 		tprint_struct_next();
-		PRINT_FIELD_U(ci, rta_expires);
+		PRINT_FIELD_D(ci, rta_expires);
 		tprint_struct_next();
 		PRINT_FIELD_U(ci, rta_error);
 		tprint_struct_next();

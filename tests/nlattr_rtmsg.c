@@ -303,7 +303,7 @@ main(void)
 			   printf(", ");
 			   PRINT_FIELD_U(ci, rta_lastuse);
 			   printf(", ");
-			   PRINT_FIELD_U(ci, rta_expires);
+			   PRINT_FIELD_D(ci, rta_expires);
 			   printf(", ");
 			   PRINT_FIELD_U(ci, rta_error);
 			   printf(", ");
