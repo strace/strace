@@ -16,11 +16,13 @@
 #include <netinet/in.h>
 
 #include <linux/rtnetlink.h>
+#include <linux/devlink.h>
 #include <linux/if_bridge.h>
 #include <linux/if_link.h>
 #include <linux/if_bridge.h>
 
 #include "xlat/in6_addr_gen_mode.h"
+#include "xlat/rtnl_ifla_devlink_port_attrs.h"
 #include "xlat/inet_devconf_indices.h"
 #include "xlat/inet6_devconf_indices.h"
 #include "xlat/inet6_if_flags.h"
@@ -1716,6 +1718,34 @@ decode_ifla_proto_down_reason(struct tcb *const tcp,
 	return true;
 }
 
+static
+DECL_NLA(devlink_port_index)
+{
+	return len == sizeof(uint32_t)
+	       && decode_nla_u32(tcp, addr, len, NULL);
+}
+
+static
+DECL_NLA(ifla_devlink_port)
+{
+	static const nla_decoder_t decoders[] = {
+		[DEVLINK_ATTR_BUS_NAME] = decode_nla_str,
+		[DEVLINK_ATTR_DEV_NAME] = decode_nla_str,
+		[DEVLINK_ATTR_INDEX] = decode_nla_uint,
+		[DEVLINK_ATTR_PORT_INDEX] = decode_nla_devlink_port_index,
+	};
+
+	static const unsigned int complete_types[] = {
+		DEVLINK_ATTR_INDEX, DEVLINK_ATTR_PORT_INDEX,
+	};
+
+	decode_nlattr_with_complete_types(
+		tcp, addr, len, rtnl_ifla_devlink_port_attrs,
+		"DEVLINK_ATTR_???", ARRSZ_PAIR(decoders),
+		NULL, ARRSZ_PAIR(complete_types));
+	return true;
+}
+
 static const nla_decoder_t ifinfomsg_nla_decoders[] = {
 	[IFLA_ADDRESS]		= decode_ifla_hwaddr,
 	[IFLA_BROADCAST]	= decode_ifla_hwaddr,
@@ -1778,7 +1808,7 @@ static const nla_decoder_t ifinfomsg_nla_decoders[] = {
 	[IFLA_TSO_MAX_SIZE]	= decode_nla_u32,
 	[IFLA_TSO_MAX_SEGS]	= decode_nla_u32,
 	[IFLA_ALLMULTI]		= decode_nla_u32,
-	[IFLA_DEVLINK_PORT]	= decode_nla_u32,
+	[IFLA_DEVLINK_PORT]	= decode_nla_ifla_devlink_port,
 	[IFLA_GSO_IPV4_MAX_SIZE]	= decode_nla_u32,
 	[IFLA_GRO_IPV4_MAX_SIZE]	= decode_nla_u32,
 	[IFLA_MAX_PACING_OFFLOAD_HORIZON]	= decode_nla_uint,

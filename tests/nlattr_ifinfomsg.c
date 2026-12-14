@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include "test_nlattr.h"
 
+#include <linux/devlink.h>
 #include <linux/if.h>
 #include <linux/if_arp.h>
 #include <linux/if_link.h>
@@ -548,6 +549,92 @@ main(void)
 
 	TEST_NLATTR_VAL(uint, fd, nlh0, hdrlen, init_ifinfomsg, print_ifinfomsg,
 			IFLA_MAX_PACING_OFFLOAD_HORIZON, pattern, 0);
+
+	static const struct {
+		struct nlattr bus;
+		char bus_name[4];
+		struct nlattr dev;
+		char dev_name[4];
+		struct nlattr index;
+		uint32_t dev_id;
+		struct nlattr port;
+		uint32_t port_id;
+	} port = {
+		.bus = { .nla_len = 8, .nla_type = DEVLINK_ATTR_BUS_NAME },
+		.bus_name = "pci",
+		.dev = { .nla_len = 8, .nla_type = DEVLINK_ATTR_DEV_NAME },
+		.dev_name = "nic",
+		.index = { .nla_len = 8, .nla_type = DEVLINK_ATTR_INDEX },
+		.dev_id = 12,
+		.port = { .nla_len = 8, .nla_type = DEVLINK_ATTR_PORT_INDEX },
+		.port_id = 34,
+	};
+	TEST_NLATTR(fd, nlh0, hdrlen, init_ifinfomsg, print_ifinfomsg,
+		    IFLA_DEVLINK_PORT, sizeof(port), &port, sizeof(port),
+		    printf("[[{nla_len=8, nla_type=DEVLINK_ATTR_BUS_NAME}, "
+			   "\"pci\"], "
+			   "[{nla_len=8, nla_type=DEVLINK_ATTR_DEV_NAME}, "
+			   "\"nic\"], "
+			   "[{nla_len=8, nla_type=DEVLINK_ATTR_INDEX}, 12], "
+			   "[{nla_len=8, nla_type=DEVLINK_ATTR_PORT_INDEX}, "
+			   "34]]"));
+	/* A complete child can still be decoded in a clipped container. */
+	const size_t port_prefix = offsetof(typeof(port), port);
+	TEST_NLATTR_EX_(fd, nlh0, hdrlen, init_ifinfomsg, print_ifinfomsg,
+			IFLA_DEVLINK_PORT, "IFLA_DEVLINK_PORT",
+			sizeof(port), port_prefix, &port, port_prefix,
+			printf("[[{nla_len=8, nla_type=DEVLINK_ATTR_BUS_NAME}, "
+			       "\"pci\"], "
+			       "[{nla_len=8, nla_type=DEVLINK_ATTR_DEV_NAME}, "
+			       "\"nic\"], "
+			       "[{nla_len=8, nla_type=DEVLINK_ATTR_INDEX}, "
+			       "12]]"));
+	TEST_NLATTR(fd, nlh0, hdrlen, init_ifinfomsg, print_ifinfomsg,
+		    IFLA_DEVLINK_PORT, NLA_HDRLEN - 1, &port, NLA_HDRLEN - 1,
+		    print_quoted_hex(&port, NLA_HDRLEN - 1));
+
+	const struct {
+		struct nlattr index;
+		uint32_t words[2];
+	} wide_port = {
+		.index = { .nla_len = sizeof(wide_port),
+			   .nla_type = DEVLINK_ATTR_PORT_INDEX },
+		.words = { 34, 0xdeadface },
+	};
+	TEST_NLATTR(fd, nlh0, hdrlen, init_ifinfomsg, print_ifinfomsg,
+		    IFLA_DEVLINK_PORT, sizeof(wide_port), &wide_port,
+		    sizeof(wide_port),
+		    printf("[{nla_len=%u, nla_type=DEVLINK_ATTR_PORT_INDEX}, ",
+			   wide_port.index.nla_len);
+		    print_quoted_hex(wide_port.words, sizeof(wide_port.words));
+		    printf("]"));
+
+	static const struct {
+		struct strval32 type;
+		uint32_t id;
+	} indexes[] = {
+		{ .type = { ARG_STR(DEVLINK_ATTR_INDEX) }, .id = 12 },
+		{ .type = { ARG_STR(DEVLINK_ATTR_PORT_INDEX) }, .id = 34 },
+	};
+	for (size_t i = 0; i < ARRAY_SIZE(indexes); ++i) {
+		const struct {
+			struct nlattr index;
+			uint32_t id;
+		} clipped_port = {
+			.index = { .nla_len = NLA_HDRLEN + sizeof(uint64_t),
+				   .nla_type = indexes[i].type.val },
+			.id = indexes[i].id,
+		};
+		TEST_NLATTR(fd, nlh0, hdrlen, init_ifinfomsg, print_ifinfomsg,
+			    IFLA_DEVLINK_PORT, sizeof(clipped_port),
+			    &clipped_port, sizeof(clipped_port),
+			    printf("[{nla_len=%u, nla_type=%s}, ",
+				   clipped_port.index.nla_len,
+				   indexes[i].type.str);
+			    print_quoted_hex(&clipped_port.id,
+					     sizeof(clipped_port.id));
+			    printf("]"));
+	}
 
 	puts("+++ exited with 0 +++");
 	return 0;

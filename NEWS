@@ -45,8 +45,8 @@ Noteworthy changes in release ?.? (????-??-??)
     source and destination addresses in Netlink route messages.
   * Corrected decoding of link namespace IDs and routing protocol names
     in Netlink neighbor messages.
-  * Corrected decoding of pacing horizons and nexthop packet counters
-    in Netlink messages.
+  * Corrected decoding of pacing horizons, nexthop packet counters, and
+    devlink port handles in Netlink messages.
   * Fixed a tracing failure during process termination caused by mistaking
     an unavailable signal-delivery-stop for a group-stop.
   * Fixed -yy PTY endpoint annotations for file descriptors belonging to another

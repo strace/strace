@@ -1,0 +1,7 @@
+#unconditional
+#From include/uapi/linux/devlink.h
+#Prefix DEVLINK_ATTR_
+DEVLINK_ATTR_BUS_NAME
+DEVLINK_ATTR_DEV_NAME
+DEVLINK_ATTR_PORT_INDEX
+DEVLINK_ATTR_INDEX
