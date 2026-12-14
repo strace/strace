@@ -135,7 +135,6 @@ main(void)
 	static const struct strval16 u32_attrs[] = {
 		{ ENUM_KNOWN(0x4, NDA_PROBES) },
 		{ ENUM_KNOWN(0x7, NDA_VNI) },
-		{ ENUM_KNOWN(0xa, NDA_LINK_NETNSID) },
 		{ ENUM_KNOWN(0xb, NDA_SRC_VNI) },
 		{ ENUM_KNOWN(0xd, NDA_NH_ID) },
 	};
@@ -145,6 +144,9 @@ main(void)
 		check_u32_nlattr(fd, nlh_u32, hdrlen, init_ndmsg, print_ndmsg,
 				u32_attrs[i].val, u32_attrs[i].str, pattern, 0);
 	}
+
+	check_s32_nlattr(fd, nlh_u32, hdrlen, init_ndmsg, print_ndmsg,
+			 ARG_STR(NDA_LINK_NETNSID), pattern, 0);
 
 	/* NDA_FDB_EXT_ATTRS: unknown, undecoded */
 	static const struct strval16 nfea_unk_attrs[] = {
