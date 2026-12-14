@@ -519,7 +519,8 @@ print_sockaddr_data_nl(struct tcb *tcp, const void *const buf, const int addrlen
 		PRINT_FIELD_X(*sa_nl, nl_pad);
 		tprint_struct_next();
 	}
-	PRINT_FIELD_TGID(*sa_nl, nl_pid, tcp);
+	/* Autobind may start with the PID, but this is a socket ID. */
+	PRINT_FIELD_U(*sa_nl, nl_pid);
 	tprint_struct_next();
 	PRINT_FIELD_0X(*sa_nl, nl_groups);
 }

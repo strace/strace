@@ -510,7 +510,8 @@ print_nlmsghdr(struct tcb *tcp,
 	PRINT_FIELD_U(*nlmsghdr, nlmsg_seq);
 
 	tprint_struct_next();
-	PRINT_FIELD_TGID(*nlmsghdr, nlmsg_pid, tcp);
+	/* The header port ID need not identify the actual sender. */
+	PRINT_FIELD_U(*nlmsghdr, nlmsg_pid);
 	tprint_struct_end();
 }
 

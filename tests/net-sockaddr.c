@@ -511,14 +511,15 @@ check_nl(void)
 
 	connect(-1, (void *) nl, len);
 	pidns_print_leader();
-	printf("connect(-1, {sa_family=AF_NETLINK, nl_pad=%#x, nl_pid=%d"
+	printf("connect(-1, {sa_family=AF_NETLINK, nl_pad=%#x, nl_pid=%u"
 	       ", nl_groups=%#08x}, %u)" RVAL_EBADF,
 	       nl->nl_pad, nl->nl_pid, nl->nl_groups, len);
 
 	nl->nl_pad = 0;
+	nl->nl_pid = UINT32_MAX;
 	connect(-1, (void *) nl, len);
 	pidns_print_leader();
-	printf("connect(-1, {sa_family=AF_NETLINK, nl_pid=%d"
+	printf("connect(-1, {sa_family=AF_NETLINK, nl_pid=%u"
 	       ", nl_groups=%#08x}, %u)" RVAL_EBADF,
 	       nl->nl_pid, nl->nl_groups, len);
 
@@ -530,9 +531,9 @@ check_nl(void)
 	len = sizeof(*nl) + 4;
 	connect(-1, (void *) nl, len);
 	pidns_print_leader();
-	printf("connect(-1, {sa_family=AF_NETLINK, nl_pid=%d%s"
+	printf("connect(-1, {sa_family=AF_NETLINK, nl_pid=%u"
 	       ", nl_groups=%#08x}, %u)" RVAL_EBADF,
-	       nl->nl_pid, pidns_pid2str(PT_TGID), nl->nl_groups, len);
+	       nl->nl_pid, nl->nl_groups, len);
 }
 
 static void

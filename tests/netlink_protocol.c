@@ -360,7 +360,7 @@ test_nlmsgerr(const int fd)
 	printf("sendto(%d, [{nlmsg_len=%u, nlmsg_type=NLMSG_ERROR"
 	       ", nlmsg_flags=NLM_F_REQUEST, nlmsg_seq=0, nlmsg_pid=0}"
 	       ", {error=-EACCES, msg={nlmsg_len=%u, nlmsg_type=NLMSG_NOOP"
-	       ", nlmsg_flags=NLM_F_REQUEST|0x%x, nlmsg_seq=%u, nlmsg_pid=%d}}]"
+	       ", nlmsg_flags=NLM_F_REQUEST|0x%x, nlmsg_seq=%u, nlmsg_pid=%u}}]"
 	       ", %u, MSG_DONTWAIT, NULL, 0) = %s\n",
 	       fd, nlh->nlmsg_len, err->msg.nlmsg_len, NLM_F_DUMP,
 	       err->msg.nlmsg_seq, err->msg.nlmsg_pid,
@@ -373,7 +373,7 @@ test_nlmsgerr(const int fd)
 	printf("sendto(%d, [{nlmsg_len=%u, nlmsg_type=NLMSG_ERROR"
 	       ", nlmsg_flags=NLM_F_REQUEST, nlmsg_seq=0, nlmsg_pid=0}"
 	       ", {error=-EACCES, msg={nlmsg_len=%u, nlmsg_type=NLMSG_NOOP"
-	       ", nlmsg_flags=NLM_F_REQUEST|0x%x, nlmsg_seq=%u, nlmsg_pid=%d}}]"
+	       ", nlmsg_flags=NLM_F_REQUEST|0x%x, nlmsg_seq=%u, nlmsg_pid=%u}}]"
 	       ", %u, MSG_DONTWAIT, NULL, 0) = %s\n",
 	       fd, nlh->nlmsg_len, err->msg.nlmsg_len, NLM_F_DUMP,
 	       err->msg.nlmsg_seq, err->msg.nlmsg_pid,
@@ -386,7 +386,7 @@ test_nlmsgerr(const int fd)
 	printf("sendto(%d, [{nlmsg_len=%u, nlmsg_type=NLMSG_ERROR"
 	       ", nlmsg_flags=NLM_F_REQUEST, nlmsg_seq=0, nlmsg_pid=0}"
 	       ", {error=-EACCES, msg={nlmsg_len=%u, nlmsg_type=NLMSG_NOOP"
-	       ", nlmsg_flags=NLM_F_REQUEST|0x%x, nlmsg_seq=%u, nlmsg_pid=%d}}]"
+	       ", nlmsg_flags=NLM_F_REQUEST|0x%x, nlmsg_seq=%u, nlmsg_pid=%u}}]"
 	       ", %u, MSG_DONTWAIT, NULL, 0) = %s\n",
 	       fd, nlh->nlmsg_len, err->msg.nlmsg_len, NLM_F_DUMP,
 	       err->msg.nlmsg_seq, err->msg.nlmsg_pid,
@@ -412,7 +412,7 @@ test_nlmsgerr(const int fd)
 	printf("sendto(%d, [{nlmsg_len=%u, nlmsg_type=NLMSG_ERROR"
 	       ", nlmsg_flags=NLM_F_REQUEST, nlmsg_seq=0, nlmsg_pid=0}"
 	       ", {error=-EACCES, msg=[{nlmsg_len=%u, nlmsg_type=NLMSG_NOOP"
-	       ", nlmsg_flags=NLM_F_REQUEST|0x%x, nlmsg_seq=%u, nlmsg_pid=%d}"
+	       ", nlmsg_flags=NLM_F_REQUEST|0x%x, nlmsg_seq=%u, nlmsg_pid=%u}"
 	       ", \"\\x61\\x62\\x63\\x64\"]}], %u, MSG_DONTWAIT, NULL, 0)"
 	       " = %s\n",
 	       fd, nlh->nlmsg_len, err->msg.nlmsg_len, NLM_F_DUMP,
@@ -432,7 +432,7 @@ test_nlmsgerr(const int fd)
 	       ", nlmsg_flags=NLM_F_REQUEST, nlmsg_seq=0, nlmsg_pid=0}"
 	       ", {error=-EACCES, msg=[{nlmsg_len=%u"
 	       ", nlmsg_type=SOCK_DIAG_BY_FAMILY, nlmsg_flags=NLM_F_REQUEST"
-	       ", nlmsg_seq=%u, nlmsg_pid=%d}, {family=AF_UNSPEC}]}]"
+	       ", nlmsg_seq=%u, nlmsg_pid=%u}, {family=AF_UNSPEC}]}]"
 	       ", %u, MSG_DONTWAIT, NULL, 0) = %s\n",
 	       fd, nlh->nlmsg_len, err->msg.nlmsg_len,
 	       err->msg.nlmsg_seq, err->msg.nlmsg_pid,
@@ -986,14 +986,14 @@ test_split_iov_recvmsg(void)
 
 	printf("recvmsg(%d, {msg_name=NULL, msg_namelen=0, msg_iov=[{iov_base="
 	       "[{nlmsg_len=%u, nlmsg_type=NLMSG_ERROR, nlmsg_flags=0"
-	       ", nlmsg_seq=%u, nlmsg_pid=%d}, {error=-%s, msg={nlmsg_len=%u"
+	       ", nlmsg_seq=%u, nlmsg_pid=%u}, {error=-%s, msg={nlmsg_len=%u"
 	       ", nlmsg_type=0xffff /* SOCK_DIAG_??? */"
 	       ", nlmsg_flags=NLM_F_REQUEST, nlmsg_seq=%u, nlmsg_pid=0}}]"
 	       ", iov_len=%zu}, {iov_base=",
 	       fd,
 	       err_hdr.nlh.nlmsg_len,
 	       err_hdr.nlh.nlmsg_seq,
-	       (int) err_hdr.nlh.nlmsg_pid,
+	       err_hdr.nlh.nlmsg_pid,
 	       errno2name(-err_hdr.err.error),
 	       err_hdr.err.msg.nlmsg_len,
 	       err_hdr.err.msg.nlmsg_seq,

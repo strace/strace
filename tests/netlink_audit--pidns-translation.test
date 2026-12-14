@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Check pidns translation of NETLINK_SOCK_DIAG protocol decoding
+# Check that Netlink port IDs are not translated as process IDs
 #
 # Copyright (c) 2020-2022 The strace developers.
 # All rights reserved.
