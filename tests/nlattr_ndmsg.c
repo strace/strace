@@ -148,6 +148,11 @@ main(void)
 	check_s32_nlattr(fd, nlh_u32, hdrlen, init_ndmsg, print_ndmsg,
 			 ARG_STR(NDA_LINK_NETNSID), pattern, 0);
 
+	static const uint8_t protocol = RTPROT_STATIC;
+	TEST_NLATTR_OBJECT(fd, nlh0, hdrlen, init_ndmsg, print_ndmsg,
+			   NDA_PROTOCOL, pattern, protocol,
+			   printf("RTPROT_STATIC"));
+
 	/* NDA_FDB_EXT_ATTRS: unknown, undecoded */
 	static const struct strval16 nfea_unk_attrs[] = {
 		{ ENUM_KNOWN(0, NFEA_UNSPEC) },
