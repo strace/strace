@@ -47,6 +47,7 @@ Noteworthy changes in release ?.? (????-??-??)
     in Netlink neighbor messages.
   * Corrected decoding of pacing horizons, nexthop packet counters, and
     devlink port handles in Netlink messages.
+  * Traffic-control Netlink messages now show both flag values and selectors.
   * Fixed a tracing failure during process termination caused by mistaking
     an unavailable signal-delivery-stop for a group-stop.
   * Fixed -yy PTY endpoint annotations for file descriptors belonging to another

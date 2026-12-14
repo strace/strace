@@ -459,6 +459,25 @@ DECL_NLA(flags)
 	return true;
 }
 
+DECL_NLA(bitfield32)
+{
+	const struct decode_nla_xlat_opts *const opts = opaque_data;
+	struct nla_bitfield32 bf;
+
+	if (len != sizeof(bf))
+		return false;
+	if (umove_or_printaddr(tcp, addr, &bf))
+		return true;
+
+	tprint_struct_begin();
+	PRINT_FIELD_FLAGS(bf, value, opts->xlat, opts->dflt);
+	tprint_struct_next();
+	/* The selector distinguishes cleared bits from ignored bits. */
+	PRINT_FIELD_FLAGS(bf, selector, opts->xlat, opts->dflt);
+	tprint_struct_end();
+	return true;
+}
+
 void
 decode_nla_af_spec(struct tcb *const tcp,
 		   const kernel_ulong_t addr,

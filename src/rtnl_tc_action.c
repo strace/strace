@@ -29,11 +29,11 @@ decode_tca_act_flags(struct tcb *const tcp,
 		        const void *const opaque_data)
 {
 	static const struct decode_nla_xlat_opts opts = {
-		rtnl_tca_act_flags, "TCA_ACT_FLAGS_???",
-		.size = 4,
+		.xlat = rtnl_tca_act_flags,
+		.dflt = "TCA_ACT_FLAGS_???",
 	};
 
-	return decode_nla_flags(tcp, addr, len, &opts);
+	return decode_nla_bitfield32(tcp, addr, len, &opts);
 }
 
 static bool
@@ -43,11 +43,11 @@ decode_tca_act_hw_stats(struct tcb *const tcp,
 		        const void *const opaque_data)
 {
 	static const struct decode_nla_xlat_opts opts = {
-		rtnl_tca_act_hw_stats, "TCA_ACT_HW_STATS_???",
-		.size = 4,
+		.xlat = rtnl_tca_act_hw_stats,
+		.dflt = "TCA_ACT_HW_STATS_???",
 	};
 
-	return decode_nla_flags(tcp, addr, len, &opts);
+	return decode_nla_bitfield32(tcp, addr, len, &opts);
 }
 
 static const nla_decoder_t tca_act_nla_decoders[] = {
@@ -69,8 +69,14 @@ decode_tca_action(struct tcb *const tcp,
 		  const unsigned int len,
 		  const void *const opaque_data)
 {
-	decode_nlattr(tcp, addr, len, rtnl_tc_action_attrs, "TCA_ACT_???",
-		      ARRSZ_PAIR(tca_act_nla_decoders), NULL);
+	static const unsigned int complete_types[] = {
+		TCA_ACT_FLAGS, TCA_ACT_HW_STATS, TCA_ACT_USED_HW_STATS,
+	};
+
+	decode_nlattr_with_complete_types(tcp, addr, len, rtnl_tc_action_attrs,
+					 "TCA_ACT_???",
+					 ARRSZ_PAIR(tca_act_nla_decoders),
+					 NULL, ARRSZ_PAIR(complete_types));
 
 	return true;
 }
@@ -97,11 +103,11 @@ decode_tca_root_act_flags(struct tcb *const tcp,
 			  const void *const opaque_data)
 {
 	static const struct decode_nla_xlat_opts opts = {
-		rtnl_tca_root_flags, "TCA_ACT_FLAG_???",
-		.size = 4,
+		.xlat = rtnl_tca_root_flags,
+		.dflt = "TCA_ACT_FLAG_???",
 	};
 
-	return decode_nla_flags(tcp, addr, len, &opts);
+	return decode_nla_bitfield32(tcp, addr, len, &opts);
 }
 
 static bool
@@ -140,10 +146,12 @@ DECL_NETLINK_ROUTE_DECODER(decode_tcamsg)
 
 	const size_t offset = NLMSG_ALIGN(sizeof(tca));
 	if (len > offset) {
+		static const unsigned int complete_types[] = { TCA_ROOT_FLAGS };
+
 		tprint_array_element_next();
-		decode_nlattr(tcp, addr + offset, len - offset,
-			      rtnl_tca_root_attrs, "TCA_ROOT_???",
-			      tcamsg_nla_decoders,
-			      ARRAY_SIZE(tcamsg_nla_decoders), NULL);
+		decode_nlattr_with_complete_types(
+			tcp, addr + offset, len - offset, rtnl_tca_root_attrs,
+			"TCA_ROOT_???", ARRSZ_PAIR(tcamsg_nla_decoders),
+			NULL, ARRSZ_PAIR(complete_types));
 	}
 }

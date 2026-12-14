@@ -63,6 +63,17 @@ main(void)
 		     4, pattern, 4,
 		     print_quoted_hex(pattern, 4));
 
+	static const struct nla_bitfield32 dump_flags = {
+		.selector = TCA_DUMP_FLAGS_TERSE,
+	};
+	TEST_NLATTR_OBJECT(fd, nlh0, hdrlen, init_tcmsg, print_tcmsg,
+			   TCA_DUMP_FLAGS, pattern, dump_flags,
+			   printf("{value=0, selector=TCA_DUMP_FLAGS_TERSE}"));
+	TEST_NLATTR_EX_(fd, nlh0, hdrlen, init_tcmsg, print_tcmsg,
+			TCA_DUMP_FLAGS, "TCA_DUMP_FLAGS",
+			12, sizeof(dump_flags), &dump_flags, sizeof(dump_flags),
+			print_quoted_hex(&dump_flags, sizeof(dump_flags)));
+
 	static const struct tc_stats st = {
 		.bytes = 0xabcdcdbefeadefac,
 		.packets = 0xbcdeaefd,

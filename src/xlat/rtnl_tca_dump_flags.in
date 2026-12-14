@@ -1,0 +1,4 @@
+#unconditional
+#From include/uapi/linux/rtnetlink.h
+#Prefix TCA_DUMP_FLAGS_
+TCA_DUMP_FLAGS_TERSE

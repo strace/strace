@@ -17,6 +17,7 @@
 #include <linux/rtnetlink.h>
 
 #include "xlat/rtnl_tc_attrs.h"
+#include "xlat/rtnl_tca_dump_flags.h"
 #include "xlat/rtnl_tca_stab_attrs.h"
 #include "xlat/rtnl_tca_stats_attrs.h"
 
@@ -266,6 +267,17 @@ decode_tca_stab(struct tcb *const tcp,
 	return true;
 }
 
+static
+DECL_NLA(tca_dump_flags)
+{
+	static const struct decode_nla_xlat_opts opts = {
+		.xlat = rtnl_tca_dump_flags,
+		.dflt = "TCA_DUMP_FLAGS_???",
+	};
+
+	return decode_nla_bitfield32(tcp, addr, len, &opts);
+}
+
 static const nla_decoder_t tcmsg_nla_decoders[] = {
 	[TCA_KIND]		= decode_nla_str,
 	[TCA_OPTIONS]		= NULL, /* unimplemented */
@@ -281,7 +293,7 @@ static const nla_decoder_t tcmsg_nla_decoders[] = {
 	[TCA_HW_OFFLOAD]	= decode_nla_u8,
 	[TCA_INGRESS_BLOCK]	= decode_nla_u32,
 	[TCA_EGRESS_BLOCK]	= decode_nla_u32,
-	[TCA_DUMP_FLAGS]	= decode_nla_u32,
+	[TCA_DUMP_FLAGS]	= decode_nla_tca_dump_flags,
 	[TCA_EXT_WARN_MSG]	= decode_nla_str,
 };
 
@@ -314,9 +326,12 @@ DECL_NETLINK_ROUTE_DECODER(decode_tcmsg)
 
 	offset = NLMSG_ALIGN(sizeof(tcmsg));
 	if (decode_nla && len > offset) {
+		static const unsigned int complete_types[] = { TCA_DUMP_FLAGS };
+
 		tprint_array_element_next();
-		decode_nlattr(tcp, addr + offset, len - offset,
-			      rtnl_tc_attrs, "TCA_???", tcmsg_nla_decoders,
-			      ARRAY_SIZE(tcmsg_nla_decoders), NULL);
+		decode_nlattr_with_complete_types(
+			tcp, addr + offset, len - offset, rtnl_tc_attrs,
+			"TCA_???", ARRSZ_PAIR(tcmsg_nla_decoders),
+			NULL, ARRSZ_PAIR(complete_types));
 	}
 }

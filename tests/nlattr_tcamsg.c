@@ -194,15 +194,28 @@ main(void)
 	tab_idx++;
 
 	/* TCA_ROOT_TAB: item: TCA_ACT_FLAGS */
-	static uint32_t flags = 0xfacebeff;
+	static const struct nla_bitfield32 flags = {
+		.value = 0xfacebeff,
+		.selector = 1,
+	};
+	const char *const noper =
+		XLAT_KNOWN(0x1, "TCA_ACT_FLAGS_NO_PERCPU_STATS");
 	TEST_NESTED_NLATTR_(fd, nlh0, hdrlen,
 			    init_tcamsg_tab_item, print_tcamsg_tab_item,
 			    TCA_ACT_FLAGS, XLAT_KNOWN(0x7, "TCA_ACT_FLAGS"),
 			    sizeof(flags), &flags, sizeof(flags), 2,
-			    printf(XLAT_FMT, XLAT_SEL(0xfacebeff,
+			    printf("{value=" XLAT_FMT ", selector=%s}",
+				   XLAT_SEL(0xfacebeff,
 				   "TCA_ACT_FLAGS_NO_PERCPU_STATS|"
 				   "TCA_ACT_FLAGS_SKIP_HW|"
-				   "TCA_ACT_FLAGS_SKIP_SW|0xfacebef8")));
+				   "TCA_ACT_FLAGS_SKIP_SW|0xfacebef8"),
+				   noper));
+	tab_idx++;
+	TEST_NESTED_NLATTR_CLIPPED_(fd, nlh0, hdrlen,
+				   init_tcamsg_tab_item, print_tcamsg_tab_item,
+				   TCA_ACT_FLAGS,
+				   XLAT_KNOWN(0x7, "TCA_ACT_FLAGS"),
+				   12, &flags, sizeof(flags), 2);
 	tab_idx++;
 
 	/* TCA_ROOT_TAB: item: TCA_ACT_HW_STATS, TCA_ACT_USED_HW_STATS */
@@ -211,16 +224,26 @@ main(void)
 		{ ARG_XLAT_KNOWN(0x9, "TCA_ACT_USED_HW_STATS") },
 	};
 
-	static uint32_t hw_st = 0xfacebeef;
+	static const struct nla_bitfield32 hw_st = {
+		.value = 0,
+		.selector = 0xfacebeef,
+	};
 	for (size_t i = 0; i < ARRAY_SIZE(nla_hw_st); i++) {
 		TEST_NESTED_NLATTR_(fd, nlh0, hdrlen,
 				    init_tcamsg_tab_item, print_tcamsg_tab_item,
 				    nla_hw_st[i].val, nla_hw_st[i].str,
 				    sizeof(hw_st), &hw_st, sizeof(hw_st), 2,
-				    printf(XLAT_FMT, XLAT_SEL(0xfacebeef,
+				    printf("{value=0, selector=" XLAT_FMT "}",
+					   XLAT_SEL(0xfacebeef,
 					   "TCA_ACT_HW_STATS_IMMEDIATE|"
 					   "TCA_ACT_HW_STATS_DELAYED|"
 					   "0xfacebeec")));
+		tab_idx++;
+		TEST_NESTED_NLATTR_CLIPPED_(fd, nlh0, hdrlen,
+					   init_tcamsg_tab_item,
+					   print_tcamsg_tab_item,
+					   nla_hw_st[i].val, nla_hw_st[i].str,
+					   12, &hw_st, sizeof(hw_st), 2);
 		tab_idx++;
 	}
 
@@ -244,13 +267,27 @@ main(void)
 					     "0xcafebeec") },
 		{ ARG_XLAT_UNKNOWN(0xbadc0dec, "TCA_ACT_FLAG_???") },
 	};
+	const char *const large_dump =
+		XLAT_KNOWN(0x1, "TCA_ACT_FLAG_LARGE_DUMP_ON");
 
 	for (size_t i = 0; i < ARRAY_SIZE(root_flags); i++) {
+		const struct nla_bitfield32 bf = {
+			.value = root_flags[i].val,
+			.selector = 1,
+		};
 		TEST_NLATTR_(fd, nlh0, hdrlen, init_tcamsg, print_tcamsg,
 			     TCA_ROOT_FLAGS, XLAT_KNOWN(0x2, "TCA_ROOT_FLAGS"),
-			     4, &root_flags[i].val, 4,
-			     printf("%s", root_flags[i].str));
+			     sizeof(bf), &bf, sizeof(bf),
+			     printf("{value=%s, selector=%s}",
+				    root_flags[i].str, large_dump));
 	}
+	TEST_NLATTR_(fd, nlh0, hdrlen, init_tcamsg, print_tcamsg,
+		     TCA_ROOT_FLAGS, XLAT_KNOWN(0x2, "TCA_ROOT_FLAGS"),
+		     4, &flags, 4, print_quoted_hex(&flags, 4));
+	TEST_NLATTR_EX_(fd, nlh0, hdrlen, init_tcamsg, print_tcamsg,
+			TCA_ROOT_FLAGS, XLAT_KNOWN(0x2, "TCA_ROOT_FLAGS"),
+			12, sizeof(flags), &flags, sizeof(flags),
+			print_quoted_hex(&flags, sizeof(flags)));
 
 	/* TCA_ROOT_COUNT */
 	static const uint32_t cnt_vals[] = { 0, 1, 0xbac0ded };
