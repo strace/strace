@@ -73,6 +73,18 @@ print_nlattr(const struct nlattr *const nla,
 	tprint_struct_end();
 }
 
+static bool
+nla_requires_complete_payload(const unsigned int type,
+			      const unsigned int *const complete_types,
+			      const unsigned int ncomplete_types)
+{
+	for (unsigned int i = 0; i < ncomplete_types; ++i) {
+		if (complete_types[i] == type)
+			return true;
+	}
+	return false;
+}
+
 static void
 decode_nlattr_with_data(struct tcb *const tcp,
 			const struct nlattr *const nla,
@@ -82,7 +94,9 @@ decode_nlattr_with_data(struct tcb *const tcp,
 			const char *const dflt,
 			const nla_decoder_t *const decoders,
 			const unsigned int size,
-			const void *const opaque_data)
+			const void *const opaque_data,
+			const unsigned int *const complete_types,
+			const unsigned int ncomplete_types)
 {
 	const unsigned int nla_len = MIN(nla->nla_len, len);
 	const bool use_type = (size != -1U);
@@ -95,11 +109,14 @@ decode_nlattr_with_data(struct tcb *const tcp,
 	print_nlattr(nla, table, dflt);
 
 	if (nla_len > NLA_HDRLEN) {
-		const unsigned int idx =
-			(use_type && size) ? nla->nla_type & NLA_TYPE_MASK : 0;
+		const unsigned int type = nla->nla_type & NLA_TYPE_MASK;
+		const unsigned int idx = (use_type && size) ? type : 0;
 
 		tprint_array_element_next();
 		if (!decoders
+		    || (nla->nla_len > len
+			&& nla_requires_complete_payload(type, complete_types,
+							 ncomplete_types))
 		    || (use_type && size && idx >= size)
 		    || !decoders[idx]
 		    || !decoders[idx](
@@ -116,14 +133,16 @@ decode_nlattr_with_data(struct tcb *const tcp,
 }
 
 void
-decode_nlattr(struct tcb *const tcp,
-	      kernel_ulong_t addr,
-	      unsigned int len,
-	      const struct xlat *const table,
-	      const char *const dflt,
-	      const nla_decoder_t *const decoders,
-	      const unsigned int size,
-	      const void *const opaque_data)
+decode_nlattr_with_complete_types(struct tcb *const tcp,
+				  kernel_ulong_t addr,
+				  unsigned int len,
+				  const struct xlat *const table,
+				  const char *const dflt,
+				  const nla_decoder_t *const decoders,
+				  const unsigned int size,
+				  const void *const opaque_data,
+				  const unsigned int *const complete_types,
+				  const unsigned int ncomplete_types)
 {
 	struct nlattr nla;
 	bool is_array = false;
@@ -163,7 +182,8 @@ decode_nlattr(struct tcb *const tcp,
 		if (is_array)
 			tprint_object_begin();
 		decode_nlattr_with_data(tcp, &nla, addr, len, table, dflt,
-					decoders, size, opaque_data);
+					decoders, size, opaque_data,
+					complete_types, ncomplete_types);
 		if (is_array)
 			tprint_object_end();
 

@@ -35,20 +35,41 @@ struct ifla_linkinfo_ctx {
 typedef bool (*nla_decoder_t)(struct tcb *, kernel_ulong_t addr,
 			      unsigned int len, const void *opaque_data);
 
+/*
+ * Like decode_nlattr(), but hex-dump a clipped payload rather than decoding
+ * it if its masked attribute type is listed in complete_types.
+ * Otherwise a clipped payload could look like a valid scalar.
+ */
+extern void
+decode_nlattr_with_complete_types(struct tcb *,
+				  kernel_ulong_t addr,
+				  unsigned int len,
+				  const struct xlat *,
+				  const char *dflt,
+				  const nla_decoder_t *decoders,
+				  unsigned int size,
+				  const void *opaque_data,
+				  const unsigned int *complete_types,
+				  unsigned int ncomplete_types);
+
 /**
  * The case of non-NULL decoders and zero size is handled in a special way:
  * the zeroth decoder is always called with nla_type being passed as opaque
  * data.
  */
-extern void
-decode_nlattr(struct tcb *,
+static inline void
+decode_nlattr(struct tcb *tcp,
 	      kernel_ulong_t addr,
 	      unsigned int len,
-	      const struct xlat *,
+	      const struct xlat *table,
 	      const char *dflt,
 	      const nla_decoder_t *decoders,
 	      unsigned int size,
-	      const void *opaque_data);
+	      const void *opaque_data)
+{
+	decode_nlattr_with_complete_types(tcp, addr, len, table, dflt,
+					  decoders, size, opaque_data, NULL, 0);
+}
 
 /**
  * The special case of decode_nlattr with zero size that takes only

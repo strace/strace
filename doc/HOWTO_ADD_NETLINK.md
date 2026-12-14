@@ -543,22 +543,22 @@ The framework will hex-dump the payload.
 ## Decoding Netlink Attributes
 
 Many netlink protocols use TLV-encoded attributes (`struct nlattr`).
-The `decode_nlattr()` function in `src/nlattr.c` provides the decoding
-engine.
+The `decode_nlattr()` inline wrapper in `src/nlattr.h` calls the decoding
+engine in `src/nlattr.c`.
 
 ### decode_nlattr() Usage
 
 **Signature:**
 
 ```c
-void decode_nlattr(struct tcb *tcp,
-                   kernel_ulong_t addr,
-                   unsigned int len,
-                   const struct xlat *table,
-                   const char *dflt,
-                   const nla_decoder_t *decoders,
-                   unsigned int size,
-                   const void *opaque_data);
+static inline void decode_nlattr(struct tcb *tcp,
+                                 kernel_ulong_t addr,
+                                 unsigned int len,
+                                 const struct xlat *table,
+                                 const char *dflt,
+                                 const nla_decoder_t *decoders,
+                                 unsigned int size,
+                                 const void *opaque_data);
 ```
 
 **Parameters:**
@@ -590,6 +590,21 @@ decode_nlattr(tcp, addr, len,
 The `decoders` array is indexed by `(nla->nla_type & NLA_TYPE_MASK)`.
 If a decoder returns `false` or is `NULL`, the attribute data is
 hex-dumped.
+
+### Requiring Complete Attribute Payloads
+
+By default, an attribute decoder receives only the bytes available in
+the current sequence. If it requires the entire declared payload, use
+`decode_nlattr_with_complete_types()` and append
+`ARRSZ_PAIR(complete_types)` after `opaque_data`, where `complete_types`
+is an array of `unsigned int` attribute IDs without the `NLA_F_*` flags.
+
+For listed types whose `nla_len` exceeds the bytes remaining in the
+sequence, strace prints the original header and hex-dumps the available
+payload without calling the decoder. Missing alignment padding does not
+make a payload incomplete. Keep width checks in the decoder to reject
+complete payloads of unsupported sizes. For a nested attribute, opt in
+at the level where its own header is decoded, not at the parent level.
 
 ### Writing Custom Attribute Decoders
 
