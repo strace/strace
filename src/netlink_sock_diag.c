@@ -48,7 +48,8 @@ bool
 decode_netlink_sock_diag(struct tcb *const tcp,
 			 const struct nlmsghdr *const nlmsghdr,
 			 const kernel_ulong_t addr,
-			 const unsigned int len)
+			 const unsigned int len,
+			 const enum nlmsg_origin origin)
 {
 	uint8_t family;
 

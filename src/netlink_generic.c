@@ -73,7 +73,8 @@ bool
 decode_netlink_generic(struct tcb *const tcp,
 		       const struct nlmsghdr *const nlmsghdr,
 		       const kernel_ulong_t addr,
-		       const unsigned int len)
+		       const unsigned int len,
+		       const enum nlmsg_origin origin)
 {
 	struct genlmsghdr h;
 
@@ -88,7 +89,8 @@ decode_netlink_generic(struct tcb *const tcp,
 		const kernel_ulong_t attrs = addr + GENL_HDRLEN;
 		const unsigned int attrs_len = len - GENL_HDRLEN;
 		if (!decoder || !decoder(tcp, &h, nlmsghdr->nlmsg_flags,
-					 message_complete, attrs, attrs_len)) {
+					 message_complete, attrs, attrs_len,
+					 origin)) {
 			print_genl_header(&h, NULL, NULL);
 			if (attrs_len) {
 				tprint_array_element_next();

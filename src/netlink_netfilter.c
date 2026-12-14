@@ -71,7 +71,8 @@ bool
 decode_netlink_netfilter(struct tcb *const tcp,
 			 const struct nlmsghdr *const nlmsghdr,
 			 const kernel_ulong_t addr,
-			 const unsigned int len)
+			 const unsigned int len,
+			 const enum nlmsg_origin origin)
 {
 	if (nlmsghdr->nlmsg_type == NLMSG_DONE)
 		return false;

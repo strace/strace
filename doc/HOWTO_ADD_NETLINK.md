@@ -45,14 +45,22 @@ Netlink decoding is triggered from two call paths:
 - `SYS_FUNC(sendto)`, `SYS_FUNC(recvfrom)`, etc. call `decode_sockbuf()`
 - `decode_sockbuf()` calls `getfdproto(tcp, fd)` to check if the socket
   protocol is `SOCK_PROTO_NETLINK`
-- If so, calls `decode_netlink(tcp, fd, addr, len)`
+- If so, verifies kernel origin via `get_sockaddr_nl_origin()` on
+  `recvfrom` when the peer address is present. The origin is unverified
+  for `MSG_ERRQUEUE` or when `MSG_TRUNC` reports a datagram larger than
+  the buffer. It then calls `decode_netlink(tcp, fd, addr, len, origin)`.
 
-**Path 2: sendmsg/recvmsg** (via `src/msghdr.c`):
+**Path 2: sendmsg/recvmsg/sendmmsg/recvmmsg** (via `src/msghdr.c` and
+`src/mmsghdr.c`):
 - `print_struct_msghdr()` checks if `family == AF_NETLINK`
-- If so, selects `iov_decode_netlink` as the iov decode function
-- `iov_decode_netlink()` calls `decode_netlink()` and carries the
-  remaining message length across iovec elements, so continuation bytes
-  are not mistaken for a new message header.
+- If so, selects `iov_decode_netlink` as the iov decode function and
+  computes `origin` (`enum nlmsg_origin`) via `get_sockaddr_nl_origin()`
+  on receives. The origin is unverified when the syscall flags or
+  returned `msg_flags` contain `MSG_ERRQUEUE`, or when the returned
+  `msg_flags` contain `MSG_TRUNC`.
+- `iov_decode_netlink()` calls `decode_netlink(tcp, fd, addr, len, origin)`
+  and carries the remaining message length across iovec elements, so
+  continuation bytes are not mistaken for a new message header.
 
 ### Protocol Family Detection
 
@@ -84,11 +92,15 @@ the syscall arguments.
    - Calls `print_nlmsghdr()` to print the header (nlmsg_len,
      nlmsg_type, nlmsg_flags, nlmsg_seq, nlmsg_pid)
    - If payload exists beyond `NLMSG_HDRLEN`, calls `decode_payload()`
+     with `NLMSG_ORIGIN_KERNEL` only for complete top-level messages
+     received from a verified kernel peer, and `NLMSG_ORIGIN_UNVERIFIED`
+     otherwise
 
 4. **`decode_payload()`** handles:
-   - `NLMSG_ERROR` — calls `decode_nlmsgerr()`
+   - `NLMSG_ERROR` — calls `decode_nlmsgerr()`, which always passes
+     `NLMSG_ORIGIN_UNVERIFIED` when decoding the echoed request
    - For `nlmsg_type >= NLMSG_MIN_TYPE` or `nlmsg_type == NLMSG_DONE` —
-     dispatches to `netlink_decoders[family]` if available
+     passes `origin` to `netlink_decoders[family]` if available
    - If a family decoder did not handle `NLMSG_DONE` — prints the status
      as `{error=...}`, naming known negative errno values, and decodes
      extended ACK attributes when `NLM_F_ACK_TLVS` is set and trailing bytes
@@ -166,7 +178,8 @@ bool
 decode_netlink_your_subsys(struct tcb *const tcp,
                             const struct nlmsghdr *const nlmsghdr,
                             const kernel_ulong_t addr,
-                            const unsigned int len)
+                            const unsigned int len,
+                            const enum nlmsg_origin origin)
 {
 	switch (nlmsghdr->nlmsg_type) {
 	case YOUR_SUBSYS_MSG_GET:
@@ -187,7 +200,8 @@ decode_netlink_your_subsys(struct tcb *const tcp,
 
 **Key points:**
 - Include `netlink.h` and `nlattr.h`
-- Decoder receives `nlmsghdr`, payload `addr`, and payload `len`
+- Decoder receives `nlmsghdr`, payload `addr` and `len`, and message
+  `origin`. Decoders that only print the payload can ignore `origin`.
 - Payload `addr` points AFTER the `nlmsghdr` (already skipped by framework)
 - Return `true` for successfully decoded messages
 - Return `false` for unknown message types (triggers hex dump fallback)
@@ -205,7 +219,8 @@ This macro expands to:
 ```c
 extern bool
 decode_netlink_your_subsys(struct tcb *, const struct nlmsghdr *,
-                            kernel_ulong_t addr, unsigned int len);
+                            kernel_ulong_t addr, unsigned int len,
+                            enum nlmsg_origin origin);
 ```
 
 ### Step 4: Add to Dispatch Arrays
@@ -311,7 +326,8 @@ bool
 decode_netlink_your_subsys(struct tcb *const tcp,
                             const struct nlmsghdr *const nlmsghdr,
                             const kernel_ulong_t addr,
-                            const unsigned int len)
+                            const unsigned int len,
+                            const enum nlmsg_origin origin)
 {
 	switch (nlmsghdr->nlmsg_type) {
 	case YOUR_SUBSYS_MSG_SET: {
@@ -347,7 +363,8 @@ bool
 decode_netlink_your_subsys(struct tcb *const tcp,
                             const struct nlmsghdr *const nlmsghdr,
                             const kernel_ulong_t addr,
-                            const unsigned int len)
+                            const unsigned int len,
+                            const enum nlmsg_origin origin)
 {
 	struct your_subsys_msg msg;
 
@@ -402,7 +419,8 @@ bool
 decode_netlink_your_subsys(struct tcb *const tcp,
                             const struct nlmsghdr *const nlmsghdr,
                             const kernel_ulong_t addr,
-                            const unsigned int len)
+                            const unsigned int len,
+                            const enum nlmsg_origin origin)
 {
 	uint8_t family;
 	if (len < sizeof(family))
@@ -452,7 +470,8 @@ bool
 decode_netlink_your_subsys(struct tcb *const tcp,
                             const struct nlmsghdr *const nlmsghdr,
                             const kernel_ulong_t addr,
-                            const unsigned int len)
+                            const unsigned int len,
+                            const enum nlmsg_origin origin)
 {
 	uint8_t family;
 	if (len < sizeof(family))
@@ -504,6 +523,7 @@ attributes. Use the current message's `flags`, not syscall
 direction, to distinguish requests from replies when the command spaces
 differ.
 
+`decode_netlink_generic()` forwards `origin` to the family callback.
 The `message_complete` argument indicates whether all bytes declared by
 `nlmsg_len` are available, not counting alignment padding between messages.
 Use it when decoding a field depends on attributes elsewhere in the
@@ -828,8 +848,8 @@ complex):
 Check:
 1. Correct `NETLINK_*` protocol family in dispatch arrays
 2. Declaration added to `src/defs.h` with `DECL_NETLINK()`
-3. Function signature matches:
-   `bool name(struct tcb *, const struct nlmsghdr *, kernel_ulong_t addr, unsigned int len)`
+3. Function signature matches `netlink_decoder_t` in `src/defs.h`,
+   including the final `enum nlmsg_origin origin` argument
 4. Decoder file added to `libstrace_a_SOURCES` in `src/Makefile.am`
 5. Protocol family detected correctly — check `/proc/<pid>/fd/<fd>`
    socket info

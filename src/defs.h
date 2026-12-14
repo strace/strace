@@ -1424,8 +1424,15 @@ extern const char *get_sockaddr_by_inode(struct tcb *, int fd, unsigned long ino
  */
 extern void print_dirfd(struct tcb *, int);
 
+enum nlmsg_origin {
+	NLMSG_ORIGIN_UNVERIFIED,
+	NLMSG_ORIGIN_KERNEL,
+};
+
 extern int
 decode_sockaddr(struct tcb *, kernel_ulong_t addr, int addrlen);
+extern enum nlmsg_origin
+get_sockaddr_nl_origin(struct tcb *, kernel_ulong_t addr, int addrlen);
 
 extern void printuid(const unsigned int);
 extern void printgid(const unsigned int);
@@ -1461,7 +1468,8 @@ iov_decode_str(struct tcb *, kernel_ulong_t addr, kernel_ulong_t size,
  */
 # define DECODE_NETLINK_FRAMING_UNKNOWN ((kernel_ulong_t) -1)
 extern kernel_ulong_t
-decode_netlink(struct tcb *, int fd, kernel_ulong_t addr, kernel_ulong_t len);
+decode_netlink(struct tcb *, int fd, kernel_ulong_t addr, kernel_ulong_t len,
+	       enum nlmsg_origin origin);
 
 extern void tprint_open_modes(unsigned int);
 extern const char *sprint_open_modes(unsigned int);
@@ -1583,12 +1591,14 @@ extern void print_evdev_ff_type(const kernel_ulong_t val);
 struct nlmsghdr;
 
 typedef bool (*netlink_decoder_t)(struct tcb *, const struct nlmsghdr *,
-				  kernel_ulong_t addr, unsigned int len);
+				  kernel_ulong_t addr, unsigned int len,
+				  enum nlmsg_origin origin);
 
 # define DECL_NETLINK(name)						\
 extern bool								\
 decode_netlink_ ## name(struct tcb *, const struct nlmsghdr *,		\
-			kernel_ulong_t addr, unsigned int len)		\
+			kernel_ulong_t addr, unsigned int len,		\
+			enum nlmsg_origin origin)			\
 /* End of DECL_NETLINK definition. */
 
 DECL_NETLINK(crypto);
