@@ -45,14 +45,22 @@ Netlink decoding is triggered from two call paths:
 - `SYS_FUNC(sendto)`, `SYS_FUNC(recvfrom)`, etc. call `decode_sockbuf()`
 - `decode_sockbuf()` calls `getfdproto(tcp, fd)` to check if the socket
   protocol is `SOCK_PROTO_NETLINK`
-- If so, calls `decode_netlink(tcp, fd, addr, len)`
+- If so, verifies kernel origin via `get_sockaddr_nl_origin()` on
+  `recvfrom` when the peer address is present. The origin is unverified
+  for `MSG_ERRQUEUE` or when `MSG_TRUNC` reports a datagram larger than
+  the buffer. It then calls `decode_netlink(tcp, fd, addr, len, origin)`.
 
-**Path 2: sendmsg/recvmsg** (via `src/msghdr.c`):
+**Path 2: sendmsg/recvmsg/sendmmsg/recvmmsg** (via `src/msghdr.c` and
+`src/mmsghdr.c`):
 - `print_struct_msghdr()` checks if `family == AF_NETLINK`
-- If so, selects `iov_decode_netlink` as the iov decode function
-- `iov_decode_netlink()` calls `decode_netlink()` and carries the
-  remaining message length across iovec elements, so continuation bytes
-  are not mistaken for a new message header.
+- If so, selects `iov_decode_netlink` as the iov decode function and
+  computes `origin` (`enum nlmsg_origin`) via `get_sockaddr_nl_origin()`
+  on receives. The origin is unverified when the syscall flags or
+  returned `msg_flags` contain `MSG_ERRQUEUE`, or when the returned
+  `msg_flags` contain `MSG_TRUNC`.
+- `iov_decode_netlink()` calls `decode_netlink(tcp, fd, addr, len, origin)`
+  and carries the remaining message length across iovec elements, so
+  continuation bytes are not mistaken for a new message header.
 
 ### Protocol Family Detection
 
@@ -83,7 +91,10 @@ the syscall arguments.
 3. **`decode_nlmsghdr_with_payload()`** does:
    - Calls `print_nlmsghdr()` to print the header (nlmsg_len,
      nlmsg_type, nlmsg_flags, nlmsg_seq, nlmsg_pid)
-   - If payload exists beyond `NLMSG_HDRLEN`, calls `decode_payload()`
+   - If payload exists beyond `NLMSG_HDRLEN`, tracks whether the message
+     is a complete top-level kernel-received message (queryable via
+     `get_nlmsg_origin()` in `src/netlink.h`) and calls
+     `decode_payload()`
 
 4. **`decode_payload()`** handles:
    - `NLMSG_ERROR` — calls `decode_nlmsgerr()`

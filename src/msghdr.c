@@ -416,6 +416,7 @@ decode_msg_control(struct tcb *const tcp, const kernel_ulong_t addr,
 struct iov_netlink_ctx {
 	int fd;
 	kernel_ulong_t pending_len;
+	enum nlmsg_origin origin;
 };
 
 static void
@@ -452,20 +453,23 @@ iov_decode_netlink(struct tcb *tcp, kernel_ulong_t addr, kernel_ulong_t size,
 
 		addr += consumed;
 		size -= consumed;
-		ctx->pending_len = decode_netlink(tcp, ctx->fd, addr, size);
+		ctx->pending_len = decode_netlink(tcp, ctx->fd, addr, size,
+						  ctx->origin);
 
 		tprint_object_end();
 		tprint_array_end();
 		return;
 	}
 
-	ctx->pending_len = decode_netlink(tcp, ctx->fd, addr, size);
+	ctx->pending_len = decode_netlink(tcp, ctx->fd, addr, size,
+					  ctx->origin);
 }
 
 void
 print_struct_msghdr(struct tcb *tcp, const struct msghdr *msg,
 		    const int *const p_user_msg_namelen,
-		    const kernel_ulong_t data_size)
+		    const kernel_ulong_t data_size,
+		    const enum msghdr_dir dir, const unsigned int flags)
 {
 	const int msg_namelen =
 		p_user_msg_namelen && (int) msg->msg_namelen > *p_user_msg_namelen
@@ -473,11 +477,31 @@ print_struct_msghdr(struct tcb *tcp, const struct msghdr *msg,
 
 	tprint_struct_begin();
 	tprints_field_name("msg_name");
+	const kernel_ulong_t msg_name_addr = ptr_to_kulong(msg->msg_name);
 	const int family =
-		decode_sockaddr(tcp, ptr_to_kulong(msg->msg_name), msg_namelen);
+		decode_sockaddr(tcp, msg_name_addr, msg_namelen);
 	/* Assume that the descriptor is the 1st syscall argument. */
 	int fd = tcp->u_arg[0];
-	struct iov_netlink_ctx ctx = { .fd = fd, .pending_len = 0 };
+	/*
+	 * Exclude MSG_ERRQUEUE (either requested via syscall input flags or
+	 * returned in msg_flags) and truncated receives (MSG_TRUNC returned
+	 * in msg_flags): on Linux, Netlink recvmsg/recvmmsg with MSG_ERRQUEUE
+	 * can return a normal datagram without setting MSG_ERRQUEUE in
+	 * msg_flags, and a truncated datagram conservatively suppresses
+	 * learning even if a leading message fits.
+	 */
+	const enum nlmsg_origin origin =
+		(dir == MSGHDR_RECV
+		 && family == AF_NETLINK
+		 && !((flags | msg->msg_flags) & MSG_ERRQUEUE)
+		 && !(msg->msg_flags & MSG_TRUNC))
+		? get_sockaddr_nl_origin(tcp, msg_name_addr, msg_namelen)
+		: NLMSG_ORIGIN_UNVERIFIED;
+	struct iov_netlink_ctx ctx = {
+		.fd = fd,
+		.pending_len = 0,
+		.origin = origin,
+	};
 	const enum sock_proto proto =
 		(family == -1) ? getfdproto(tcp, fd) : SOCK_PROTO_UNKNOWN;
 	const print_obj_by_addr_size_fn print_func =
@@ -525,12 +549,14 @@ fetch_msghdr_namelen(struct tcb *const tcp, const kernel_ulong_t addr,
 
 static void
 decode_msghdr(struct tcb *const tcp, const int *const p_user_msg_namelen,
-	      const kernel_ulong_t addr, const kernel_ulong_t data_size)
+	      const kernel_ulong_t addr, const kernel_ulong_t data_size,
+	      const enum msghdr_dir dir, const unsigned int flags)
 {
 	struct msghdr msg;
 
 	if (addr && verbose(tcp) && fetch_struct_msghdr(tcp, addr, &msg))
-		print_struct_msghdr(tcp, &msg, p_user_msg_namelen, data_size);
+		print_struct_msghdr(tcp, &msg, p_user_msg_namelen,
+				    data_size, dir, flags);
 	else
 		printaddr(addr);
 }
@@ -555,7 +581,7 @@ SYS_FUNC(sendmsg)
 
 	/* msg */
 	tprints_arg_next_name("msg");
-	decode_msghdr(tcp, 0, tcp->u_arg[1], -1);
+	decode_msghdr(tcp, 0, tcp->u_arg[1], -1, MSGHDR_SEND, tcp->u_arg[2]);
 
 	/* flags */
 	tprints_arg_next_name("flags");
@@ -592,7 +618,7 @@ SYS_FUNC(recvmsg)
 			tprint_struct_end();
 		} else {
 			decode_msghdr(tcp, &msg_namelen, tcp->u_arg[1],
-				      tcp->u_rval);
+				      tcp->u_rval, MSGHDR_RECV, tcp->u_arg[2]);
 		}
 	}
 

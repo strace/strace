@@ -28,6 +28,8 @@ struct print_struct_mmsghdr_config {
 	unsigned int msg_len_vlen;
 	unsigned int count;
 	bool use_msg_len;
+	enum msghdr_dir dir;
+	unsigned int flags;
 };
 
 static bool
@@ -46,7 +48,8 @@ print_struct_mmsghdr(struct tcb *tcp, void *elem_buf,
 	tprint_struct_begin();
 	PRINT_FIELD_OBJ_TCB_PTR(*mmsg, msg_hdr, tcp, print_struct_msghdr,
 			c->p_user_msg_namelen,
-			c->use_msg_len ? mmsg->msg_len : (kernel_ulong_t) -1);
+			c->use_msg_len ? mmsg->msg_len : (kernel_ulong_t) -1,
+			c->dir, c->flags);
 	if (c->msg_len_vlen) {
 		tprint_struct_next();
 		PRINT_FIELD_U(*mmsg, msg_len);
@@ -106,13 +109,16 @@ save_mmsgvec_namelen(struct tcb *const tcp, kernel_ulong_t addr,
 static void
 decode_mmsgvec(struct tcb *const tcp, const kernel_ulong_t addr,
 	       const unsigned int vlen, const unsigned int msg_len_vlen,
-	       const bool use_msg_len)
+	       const bool use_msg_len, const enum msghdr_dir dir,
+	       const unsigned int flags)
 {
 	struct mmsghdr mmsg;
 	struct print_struct_mmsghdr_config c = {
 		.msg_len_vlen = msg_len_vlen,
 		.count = IOV_MAX,
-		.use_msg_len = use_msg_len
+		.use_msg_len = use_msg_len,
+		.dir = dir,
+		.flags = flags,
 	};
 	const struct mmsgvec_data *const data = get_tcb_priv_data(tcp);
 
@@ -174,7 +180,8 @@ SYS_FUNC(sendmmsg)
 		tprints_arg_next_name("msgvec");
 		temporarily_clear_syserror(tcp);
 		decode_mmsgvec(tcp, tcp->u_arg[1], tcp->u_arg[2],
-			       msg_len_vlen, false);
+			       msg_len_vlen, false, MSGHDR_SEND,
+			       tcp->u_arg[3]);
 		restore_cleared_syserror(tcp);
 
 		/* vlen */
@@ -223,7 +230,8 @@ do_recvmmsg(struct tcb *const tcp, const print_obj_by_addr_fn print_ts,
 			/* msgvec */
 			tprints_arg_next_name("msgvec");
 			decode_mmsgvec(tcp, tcp->u_arg[1], tcp->u_rval,
-				       tcp->u_rval, true);
+				       tcp->u_rval, true, MSGHDR_RECV,
+				       tcp->u_arg[3]);
 
 			/* vlen */
 			tprints_arg_next_name("vlen");
