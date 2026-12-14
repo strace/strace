@@ -100,6 +100,13 @@ main(void)
 	static char pattern[4096];
 	fill_memory_ex(pattern, sizeof(pattern), 'a', 'z' - 'a' + 1);
 
+	static const uint16_t port = BE16(0x1234);
+	TEST_NLATTR_OBJECT(fd, nlh0, hdrlen, init_rtmsg_inet, print_rtmsg_inet,
+			   RTA_SPORT, pattern, port, printf("htons(4660)"));
+	TEST_NLATTR_OBJECT(fd, nlh0, hdrlen,
+			   init_rtmsg_inet6, print_rtmsg_inet6,
+			   RTA_DPORT, pattern, port, printf("htons(4660)"));
+
 	sprintf(nla_type_str, "%#x /* RTA_??? */", nla_type);
 	TEST_NLATTR_(fd, nlh0, hdrlen,
 		     init_rtmsg, print_rtmsg,
