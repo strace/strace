@@ -46,12 +46,8 @@ DECL_NETLINK_DIAG_DECODER(decode_smc_diag_req)
 			PRINT_FIELD_FLAGS(req, diag_ext,
 					  smc_diag_extended_flags,
 					  "1<<SMC_DIAG_\?\?\?-1");
-			/*
-			 * AF_SMC protocol family socket handler
-			 * keeping the AF_INET sock address.
-			 */
 			tprint_struct_next();
-			PRINT_FIELD_INET_DIAG_SOCKID(req, id, AF_INET);
+			PRINT_FIELD_INET_DIAG_SOCKID(req, id, AF_SMC);
 		}
 	} else
 		tprint_more_data_follows();
@@ -269,12 +265,8 @@ DECL_NETLINK_DIAG_DECODER(decode_smc_diag_msg)
 					 smc_diag_mode, "SMC_DIAG_MODE_???");
 			tprint_struct_next();
 			PRINT_FIELD_U(msg, diag_shutdown);
-			/*
-			 * AF_SMC protocol family socket handler
-			 * keeping the AF_INET sock address.
-			 */
 			tprint_struct_next();
-			PRINT_FIELD_INET_DIAG_SOCKID(msg, id, AF_INET);
+			PRINT_FIELD_INET_DIAG_SOCKID(msg, id, AF_SMC);
 			tprint_struct_next();
 			PRINT_FIELD_U(msg, diag_uid);
 			tprint_struct_next();

@@ -29,7 +29,12 @@
 # define SMC_ACTIVE 1
 #endif
 
-static const char address[] = "12.34.56.78";
+static const unsigned char src_addr[] = {
+	0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3,
+};
+static const unsigned char dst_addr[] = {
+	0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 4, 0, 0, 0, 5, 0, 0, 0, 6,
+};
 
 static void
 init_smc_diag_msg(struct nlmsghdr *const nlh, const unsigned int msg_len)
@@ -40,15 +45,15 @@ init_smc_diag_msg(struct nlmsghdr *const nlh, const unsigned int msg_len)
 		.nlmsg_flags = NLM_F_DUMP
 	);
 
-	struct smc_diag_msg *const msg = NLMSG_DATA(nlh);
-	SET_STRUCT(struct smc_diag_msg, msg,
+	struct smc_diag_msg msg = {
 		.diag_family = AF_SMC,
-		.diag_state = SMC_ACTIVE
-	);
+		.diag_state = SMC_ACTIVE,
+	};
 
-	if (!inet_pton(AF_INET, address, msg->id.idiag_src) ||
-	    !inet_pton(AF_INET, address, msg->id.idiag_dst))
-		perror_msg_and_skip("inet_pton");
+	memcpy(msg.id.idiag_src, src_addr, sizeof(src_addr));
+	memcpy(msg.id.idiag_dst, dst_addr, sizeof(dst_addr));
+	/* Short-read fixtures can place the message at an unaligned address. */
+	memcpy(NLMSG_DATA(nlh), &msg, sizeof(msg));
 }
 
 static void
@@ -59,11 +64,11 @@ print_smc_diag_msg(const unsigned int msg_len)
 	       ", {diag_family=AF_SMC, diag_state=SMC_ACTIVE"
 	       ", diag_fallback=SMC_DIAG_MODE_SMCR, diag_shutdown=0"
 	       ", id={idiag_sport=htons(0), idiag_dport=htons(0)"
-	       ", idiag_src=inet_addr(\"%s\")"
-	       ", idiag_dst=inet_addr(\"%s\")"
-	       ", idiag_if=0, idiag_cookie=[0, 0]}"
-	       ", diag_uid=0, diag_inode=0}",
-	       msg_len, address, address);
+	       ", idiag_src=", msg_len);
+	print_quoted_hex(src_addr, sizeof(src_addr));
+	printf(", idiag_dst=");
+	print_quoted_hex(dst_addr, sizeof(dst_addr));
+	printf(", idiag_if=0, idiag_cookie=[0, 0]}, diag_uid=0, diag_inode=0}");
 }
 
 #define PRINT_FIELD_SMC_DIAG_CURSOR(where_, field_)		\

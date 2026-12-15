@@ -50,7 +50,8 @@ Noteworthy changes in release ?.? (????-??-??)
   * Traffic-control Netlink messages now show both flag values and selectors.
   * Corrected decoding of INET diagnostic bytecode and protocol overrides.
     Raw socket lookups and destroy requests now show the underlying protocol.
-  * INET diagnostic replies now show BPF storage values as raw bytes.
+  * INET diagnostic replies now show BPF storage values as raw bytes, and
+    SMC diagnostics no longer truncate socket addresses.
   * Fixed a tracing failure during process termination caused by mistaking
     an unavailable signal-delivery-stop for a group-stop.
   * Fixed -yy PTY endpoint annotations for file descriptors belonging to another

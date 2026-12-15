@@ -20,6 +20,12 @@
 #include <linux/tcp.h>
 #include <linux/tls.h>
 
+#ifndef AF_SMC
+# define XLAT_MACROS_ONLY
+# include "xlat/addrfams.h"
+# undef XLAT_MACROS_ONLY
+#endif
+
 #include "xlat/inet_diag_attrs.h"
 #include "xlat/inet_diag_bpf_storage_attrs.h"
 #include "xlat/inet_diag_bpf_storages_attrs.h"
@@ -48,9 +54,16 @@ print_inet_diag_sockid(const struct inet_diag_sockid *id, const uint8_t family)
 	tprint_struct_next();
 	PRINT_FIELD_NET_PORT(*id, idiag_dport);
 	tprint_struct_next();
-	PRINT_FIELD_INET_ADDR(*id, idiag_src, family);
-	tprint_struct_next();
-	PRINT_FIELD_INET_ADDR(*id, idiag_dst, family);
+	if (family == AF_SMC) {
+		/* The diagnostic message does not distinguish SMC from SMC6. */
+		PRINT_FIELD_HEX_ARRAY(*id, idiag_src);
+		tprint_struct_next();
+		PRINT_FIELD_HEX_ARRAY(*id, idiag_dst);
+	} else {
+		PRINT_FIELD_INET_ADDR(*id, idiag_src, family);
+		tprint_struct_next();
+		PRINT_FIELD_INET_ADDR(*id, idiag_dst, family);
+	}
 	tprint_struct_next();
 	PRINT_FIELD_IFINDEX(*id, idiag_if);
 	tprint_struct_next();

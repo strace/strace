@@ -604,12 +604,14 @@ test_smc_diag_req(const int fd)
 		       printf("{diag_family=AF_SMC"),
 		       printf(", diag_ext=1<<(SMC_DIAG_CONNINFO-1)");
 		       printf(", id={idiag_sport=htons(%u)"
-			      ", idiag_dport=htons(%u)"
-			      ", idiag_src=inet_addr(\"%s\")"
-			      ", idiag_dst=inet_addr(\"%s\")",
+			      ", idiag_dport=htons(%u), idiag_src=",
 			      ntohs(req.id.idiag_sport),
-			      ntohs(req.id.idiag_dport),
-			      address, address);
+			      ntohs(req.id.idiag_dport));
+		       print_quoted_hex(req.id.idiag_src,
+					sizeof(req.id.idiag_src));
+		       printf(", idiag_dst=");
+		       print_quoted_hex(req.id.idiag_dst,
+					sizeof(req.id.idiag_dst));
 		       printf(", idiag_if=" IFINDEX_LO_STR);
 		       printf(", ");
 		       PRINT_FIELD_COOKIE(req.id, idiag_cookie);
@@ -648,12 +650,14 @@ test_smc_diag_msg(const int fd)
 		       printf(", ");
 		       PRINT_FIELD_U(msg, diag_shutdown);
 		       printf(", id={idiag_sport=htons(%u)"
-			      ", idiag_dport=htons(%u)"
-			      ", idiag_src=inet_addr(\"%s\")"
-			      ", idiag_dst=inet_addr(\"%s\")",
+			      ", idiag_dport=htons(%u), idiag_src=",
 			      ntohs(msg.id.idiag_sport),
-			      ntohs(msg.id.idiag_dport),
-			      address, address);
+			      ntohs(msg.id.idiag_dport));
+		       print_quoted_hex(msg.id.idiag_src,
+					sizeof(msg.id.idiag_src));
+		       printf(", idiag_dst=");
+		       print_quoted_hex(msg.id.idiag_dst,
+					sizeof(msg.id.idiag_dst));
 		       printf(", idiag_if=" IFINDEX_LO_STR);
 		       printf(", ");
 		       PRINT_FIELD_COOKIE(msg.id, idiag_cookie);
