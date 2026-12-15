@@ -483,8 +483,9 @@ example with `DECL_NETLINK_DIAG_DECODER` macro.
 
 ### Generic Netlink Family Dispatch
 
-For NETLINK_GENERIC, dispatch is based on dynamically-assigned generic
-netlink family IDs:
+For NETLINK_GENERIC, most family IDs are dynamically assigned. Resolve
+those IDs by family name before dispatching. The controller is the
+exception: `decode_netlink_generic()` dispatches it using `GENL_ID_CTRL`.
 
 ```c
 #include "netlink_generic.h"
@@ -492,7 +493,7 @@ netlink family IDs:
 DECL_NETLINK_GENERIC_DECODER(decode_your_genl_family);
 
 /* Entry in genl_decoders[]: */
-	{ "your_family_name", decode_your_genl_family, 0 },
+	{ .family = "your_family_name", .decoder = decode_your_genl_family },
 ```
 
 A Generic Netlink family callback returns `false` without printing anything
@@ -503,9 +504,10 @@ attributes. Use the current message's `flags`, not syscall
 direction, to distinguish requests from replies when the command spaces
 differ.
 
-Strace takes a snapshot of the Generic Netlink family registry on first
-use. A family registered later may not get its decoder, and reusing a
-family ID can leave the old name and decoder associated with that ID.
+For families other than `nlctrl`, strace takes a snapshot of the Generic
+Netlink family registry on first use. A family registered later may not
+get its name or decoder, and reusing a family ID can leave the old name
+and decoder associated with that ID.
 
 See `src/netlink_generic.c`, `src/netlink_nlctrl.c`, and
 `src/netlink_generic.h` for real examples with

@@ -9,6 +9,7 @@
 
 #include "defs.h"
 #include "netlink.h"
+#include "netlink_generic.h"
 #include "nlattr.h"
 #include <linux/audit.h>
 #include <linux/rtnetlink.h>
@@ -127,7 +128,10 @@ decode_nlmsg_type_generic(struct tcb *tcp, const struct xlat *const xlat,
 			  const uint16_t type,
 			  const char *const dflt)
 {
-	printxval(genl_families_xlat(tcp), type, dflt);
+	if (type == GENL_ID_CTRL)
+		print_xlat_ex(type, "nlctrl", XLAT_STYLE_DEFAULT);
+	else
+		printxval(genl_families_xlat(tcp), type, dflt);
 }
 
 static const struct {

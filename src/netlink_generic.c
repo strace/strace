@@ -32,9 +32,9 @@ typedef DECL_NETLINK_GENERIC_DECODER((*netlink_generic_decoder_t));
 static struct {
 	const char *family;
 	const netlink_generic_decoder_t decoder;
-	uint16_t id;		/* Assigned dynamically */
+	uint16_t id;		/* Zero if not yet resolved. */
 } genl_decoders[] = {
-	{ "nlctrl", decode_nlctrl, 0 },
+	{ .family = "nlctrl", .decoder = decode_nlctrl, .id = GENL_ID_CTRL },
 };
 
 static void
@@ -47,18 +47,23 @@ initialize_genl_decoders(struct tcb *const tcp)
 	initialized = true;
 
 	const struct xlat *xlat = genl_families_xlat(tcp);
-	for (size_t i = 0; i < ARRAY_SIZE(genl_decoders); ++i)
-		genl_decoders[i].id =
-			xrlookup(xlat, genl_decoders[i].family, 0);
+	for (size_t i = 0; i < ARRAY_SIZE(genl_decoders); ++i) {
+		if (!genl_decoders[i].id)
+			genl_decoders[i].id =
+				xrlookup(xlat, genl_decoders[i].family, 0);
+	}
 }
 
 static netlink_generic_decoder_t
-lookup_genl_decoder(uint16_t id)
+lookup_genl_decoder(struct tcb *const tcp, uint16_t id)
 {
+	/* The controller's fixed ID does not require registry discovery. */
+	if (id != GENL_ID_CTRL)
+		initialize_genl_decoders(tcp);
+
 	for (size_t i = 0; i < ARRAY_SIZE(genl_decoders); ++i) {
-		if (genl_decoders[i].id == id) {
+		if (genl_decoders[i].id == id)
 			return genl_decoders[i].decoder;
-		}
 	}
 
 	return NULL;
@@ -76,10 +81,8 @@ decode_netlink_generic(struct tcb *const tcp,
 		return false;
 
 	if (!umove_or_printaddr(tcp, addr, &h)) {
-		initialize_genl_decoders(tcp);
-
 		netlink_generic_decoder_t decoder =
-			lookup_genl_decoder(nlmsghdr->nlmsg_type);
+			lookup_genl_decoder(tcp, nlmsghdr->nlmsg_type);
 		const kernel_ulong_t attrs = addr + GENL_HDRLEN;
 		const unsigned int attrs_len = len - GENL_HDRLEN;
 		if (!decoder || !decoder(tcp, &h, nlmsghdr->nlmsg_flags,
