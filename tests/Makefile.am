@@ -305,6 +305,7 @@ check_PROGRAMS = $(PURE_EXECUTABLES) \
 	netlink_audit--pidns-translation \
 	netlink_inet_diag \
 	netlink_netlink_diag \
+	netlink_nlctrl_recv_ops \
 	netlink_unix_diag \
 	nlattr_ifla_xdp-y \
 	nsyscalls \
