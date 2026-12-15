@@ -61,16 +61,17 @@ init_inet_diag_msg(struct nlmsghdr *const nlh, const unsigned int msg_len)
 		.nlmsg_flags = NLM_F_DUMP
 	);
 
-	struct inet_diag_msg *const msg = NLMSG_DATA(nlh);
-	SET_STRUCT(struct inet_diag_msg, msg,
+	struct inet_diag_msg msg = {
 		.idiag_family = AF_INET,
 		.idiag_state = TCP_LISTEN,
-		.id.idiag_if = ifindex_lo()
-	);
+		.id.idiag_if = ifindex_lo(),
+	};
 
-	if (!inet_pton(AF_INET, address, msg->id.idiag_src) ||
-	    !inet_pton(AF_INET, address, msg->id.idiag_dst))
+	if (!inet_pton(AF_INET, address, msg.id.idiag_src) ||
+	    !inet_pton(AF_INET, address, msg.id.idiag_dst))
 		perror_msg_and_skip("inet_pton");
+	/* Short-read fixtures can place the message at an unaligned address. */
+	memcpy(NLMSG_DATA(nlh), &msg, sizeof(msg));
 }
 
 static void
@@ -766,20 +767,18 @@ main(void)
 		const char *val;
 		const char *str;
 	} bpfst_vals[] = {
-		{ 1, "\xbe", "0xbe" },
-		{ 2, BE_LE("\xde\xad", "\xad\xde"), "0xdead" },
+		{ 1, "\xbe", "\"\\xbe\"" },
+		{ 2, "\xde\xad", "\"\\xde\\xad\"" },
 		{ 3, "\xca\xff\xee", "\"\\xca\\xff\\xee\"" },
-		{ 4, BE_LE("\xba\xdc\x0d\xed", "\xed\x0d\xdc\xba"),
-		     "0xbadc0ded" },
+		{ 4, "\xba\xdc\x0d\xed", "\"\\xba\\xdc\\x0d\\xed\"" },
 		{ 5, "\x00\x09\x0a\x0b\x0c",
 		     "\"\\x00\\x09\\x0a\\x0b\\x0c\"" },
 		{ 6, "012345",
 		     "\"\\x30\\x31\\x32\\x33\\x34\\x35\"" },
 		{ 7, "abcdefg",
 		     "\"\\x61\\x62\\x63\\x64\\x65\\x66\\x67\"" },
-		{ 8, BE_LE("\xbe\xef\xfa\xce\xde\xad\xc0\xde",
-			   "\xde\xc0\xad\xde\xce\xfa\xef\xbe"),
-		     "0xbeeffacedeadc0de" },
+		{ 8, "\xbe\xef\xfa\xce\xde\xad\xc0\xde",
+		     "\"\\xbe\\xef\\xfa\\xce\\xde\\xad\\xc0\\xde\"" },
 		{ 9, "ABCDEFGHI",
 		     "\"\\x41\\x42\\x43\\x44\\x45\\x46\\x47\\x48\\x49\"" },
 		{ 10, "1234567890",

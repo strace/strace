@@ -854,7 +854,7 @@ static const nla_decoder_t diag_bpf_storage_nla_decoders[] = {
 	[SK_DIAG_BPF_STORAGE_NONE]	= NULL,
 	[SK_DIAG_BPF_STORAGE_PAD]	= NULL,
 	[SK_DIAG_BPF_STORAGE_MAP_ID]	= decode_nla_u32,
-	[SK_DIAG_BPF_STORAGE_MAP_VALUE]	= decode_nla_xint,
+	[SK_DIAG_BPF_STORAGE_MAP_VALUE]	= NULL, /* opaque map value bytes */
 };
 
 static bool

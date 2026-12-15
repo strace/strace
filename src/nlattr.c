@@ -623,20 +623,3 @@ DECL_NLA(uint)
 		return false;
 	}
 }
-
-DECL_NLA(xint)
-{
-	nla_decoder_t f = NULL;
-
-	switch (len) {
-	case sizeof(uint8_t):  f = decode_nla_x8;  break;
-	case sizeof(uint16_t): f = decode_nla_x16; break;
-	case sizeof(uint32_t): f = decode_nla_x32; break;
-	case sizeof(uint64_t): f = decode_nla_x64; break;
-	}
-
-	if (f)
-		return f(tcp, addr, len, opaque_data);
-
-	return false;
-}
