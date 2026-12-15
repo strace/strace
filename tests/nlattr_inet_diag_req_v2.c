@@ -22,29 +22,37 @@
 #include <linux/sock_diag.h>
 
 static const char address[] = "10.11.12.13";
-static const unsigned int hdrlen = sizeof(struct inet_diag_req_v2);
+static const unsigned int hdrlen = sizeof(struct inet_diag_req_raw);
 static void *nlh0;
 static char pattern[4096];
+static unsigned int request_family = AF_INET;
+static unsigned int request_protocol = IPPROTO_TCP;
+static unsigned int raw_protocol;
+static bool expect_raw_protocol;
+static struct strval32 request_type = { ARG_STR(SOCK_DIAG_BY_FAMILY) };
+static struct strval32 request_flags = { ARG_STR(NLM_F_REQUEST) };
 
 static void
 init_inet_diag_req_v2(struct nlmsghdr *const nlh, const unsigned int msg_len)
 {
 	SET_STRUCT(struct nlmsghdr, nlh,
 		.nlmsg_len = msg_len,
-		.nlmsg_type = SOCK_DIAG_BY_FAMILY,
-		.nlmsg_flags = NLM_F_REQUEST
+		.nlmsg_type = request_type.val,
+		.nlmsg_flags = request_flags.val
 	);
 
-	struct inet_diag_req_v2 req = {
-		.sdiag_family = AF_INET,
+	struct inet_diag_req_raw req = {
+		.sdiag_family = request_family,
 		.idiag_ext = 1 << (INET_DIAG_CONG - 1),
-		.sdiag_protocol = IPPROTO_TCP,
+		.sdiag_protocol = request_protocol,
+		.sdiag_raw_protocol = raw_protocol,
 		.idiag_states = 1 << TCP_CLOSE,
 		.id.idiag_if = ifindex_lo(),
 	};
 
-	if (!inet_pton(AF_INET, address, req.id.idiag_src) ||
-	    !inet_pton(AF_INET, address, req.id.idiag_dst))
+	const char *ip = request_family == AF_INET ? address : "2001:db8::1";
+	if (!inet_pton(request_family, ip, req.id.idiag_src) ||
+	    !inet_pton(request_family, ip, req.id.idiag_dst))
 		perror_msg_and_skip("inet_pton");
 	/* Short-read fixtures can place the message at an unaligned address. */
 	memcpy(NLMSG_DATA(nlh), &req, sizeof(req));
@@ -53,17 +61,25 @@ init_inet_diag_req_v2(struct nlmsghdr *const nlh, const unsigned int msg_len)
 static void
 print_inet_diag_req_v2(const unsigned int msg_len)
 {
-	printf("{nlmsg_len=%u, nlmsg_type=SOCK_DIAG_BY_FAMILY"
-	       ", nlmsg_flags=NLM_F_REQUEST, nlmsg_seq=0, nlmsg_pid=0}"
-	       ", {sdiag_family=AF_INET, sdiag_protocol=IPPROTO_TCP"
-	       ", idiag_ext=1<<(INET_DIAG_CONG-1)"
-	       ", idiag_states=1<<TCP_CLOSE"
-	       ", id={idiag_sport=htons(0), idiag_dport=htons(0)"
-	       ", idiag_src=inet_addr(\"%s\")"
-	       ", idiag_dst=inet_addr(\"%s\")"
-	       ", idiag_if=" IFINDEX_LO_STR
-	       ", idiag_cookie=[0, 0]}}",
-	       msg_len, address, address);
+	printf("{nlmsg_len=%u, nlmsg_type=%s"
+	       ", nlmsg_flags=%s, nlmsg_seq=0, nlmsg_pid=0}"
+	       ", {sdiag_family=%s, sdiag_protocol=%s"
+	       ", idiag_ext=1<<(INET_DIAG_CONG-1)",
+	       msg_len, request_type.str, request_flags.str,
+	       request_family == AF_INET ? "AF_INET" : "AF_INET6",
+	       request_protocol == IPPROTO_RAW ? "IPPROTO_RAW" : "IPPROTO_TCP");
+	if (expect_raw_protocol)
+		printf(", sdiag_raw_protocol=IPPROTO_UDP");
+	printf(", idiag_states=1<<TCP_CLOSE"
+	       ", id={idiag_sport=htons(0), idiag_dport=htons(0)");
+	if (request_family == AF_INET)
+		printf(", idiag_src=inet_addr(\"%s\"), "
+		       "idiag_dst=inet_addr(\"%s\")",
+		       address, address);
+	else
+		printf(", inet_pton(AF_INET6, \"2001:db8::1\", &idiag_src)"
+		       ", inet_pton(AF_INET6, \"2001:db8::1\", &idiag_dst)");
+	printf(", idiag_if=" IFINDEX_LO_STR ", idiag_cookie=[0, 0]}}");
 }
 
 static void
@@ -574,6 +590,150 @@ test_undersized_bytecode_spans(const int fd)
 }
 
 static void
+test_inet_diag_proto_tail(const int fd)
+{
+	struct {
+		uint32_t proto;
+		struct nlattr next;
+		uint32_t next_proto;
+	} attrs = {
+		.proto = IPPROTO_RAW,
+		.next = { .nla_type = INET_DIAG_REQ_PROTOCOL },
+	};
+	void *const buf = midtail_alloc(NLMSG_SPACE(hdrlen),
+					NLA_HDRLEN + sizeof(attrs));
+	const unsigned int proto_len = sizeof(attrs.proto);
+
+	raw_protocol = IPPROTO_UDP;
+	expect_raw_protocol = true;
+	unsigned char *const tail = (void *) &attrs.next;
+	*tail = 0xef;
+	TEST_NLATTR_EX_END_(fd, buf, hdrlen,
+			init_inet_diag_req_v2, print_inet_diag_req_v2,
+			INET_DIAG_REQ_PROTOCOL, "INET_DIAG_REQ_PROTOCOL",
+			proto_len, proto_len + 1, &attrs, proto_len + 1, false,
+			printf("IPPROTO_RAW], \"\\xef\""));
+
+	attrs.next.nla_len = NLA_HDRLEN + sizeof(attrs.next_proto);
+	request_protocol = IPPROTO_RAW;
+	attrs.proto = 0xabcdef01;
+	TEST_NLATTR_EX_END_(fd, buf, hdrlen,
+			init_inet_diag_req_v2, print_inet_diag_req_v2,
+			INET_DIAG_REQ_NONE, "INET_DIAG_REQ_NONE", proto_len,
+			proto_len + NLA_HDRLEN, &attrs, proto_len + NLA_HDRLEN,
+			false,
+			print_quoted_hex(&attrs.proto, proto_len);
+			printf("], {nla_len=8, "
+			       "nla_type=INET_DIAG_REQ_PROTOCOL}"));
+
+	request_protocol = IPPROTO_TCP;
+	for (unsigned int i = 0; i < 2; ++i) {
+		expect_raw_protocol = i;
+		attrs.proto = i ? IPPROTO_TCP : IPPROTO_RAW;
+		attrs.next_proto = i ? IPPROTO_RAW : IPPROTO_TCP;
+		TEST_NLATTR_EX_(fd, buf, hdrlen,
+				init_inet_diag_req_v2, print_inet_diag_req_v2,
+				INET_DIAG_REQ_PROTOCOL,
+				"INET_DIAG_REQ_PROTOCOL",
+				proto_len, sizeof(attrs), &attrs, sizeof(attrs),
+				printf("%s], [{nla_len=8, "
+				       "nla_type=INET_DIAG_REQ_PROTOCOL}, %s",
+				       i ? "IPPROTO_TCP" : "IPPROTO_RAW",
+				       i ? "IPPROTO_RAW" : "IPPROTO_TCP"));
+	}
+
+	expect_raw_protocol = false;
+	attrs.proto = IPPROTO_RAW;
+	attrs.next.nla_len = NLA_HDRLEN;
+	TEST_NLATTR_EX_END_(fd, buf, hdrlen,
+			init_inet_diag_req_v2, print_inet_diag_req_v2,
+			INET_DIAG_REQ_PROTOCOL, "INET_DIAG_REQ_PROTOCOL",
+			proto_len, proto_len + NLA_HDRLEN, &attrs,
+			proto_len + NLA_HDRLEN, false,
+			printf("IPPROTO_RAW], {nla_len=4, "
+			       "nla_type=INET_DIAG_REQ_PROTOCOL}"));
+	TEST_NLATTR_EX_END_(fd, buf, hdrlen,
+			init_inet_diag_req_v2, print_inet_diag_req_v2,
+			INET_DIAG_REQ_PROTOCOL, "INET_DIAG_REQ_PROTOCOL",
+			proto_len, sizeof(attrs), &attrs, proto_len, false,
+			printf("IPPROTO_RAW], ... /* %p */",
+			       RTA_DATA(TEST_NLATTR_nla) + proto_len));
+}
+
+static void
+test_inet_diag_proto_scan_limit(const int fd)
+{
+	enum { LOOKAHEAD_LIMIT = 256 };
+	static const struct {
+		unsigned int last_slot;
+		bool last_raw;
+		bool extra_attr;
+		bool expect_raw;
+	} cases[] = {
+		{ .last_slot = DEFAULT_STRLEN, .last_raw = true,
+		  .expect_raw = true },
+		{ .last_slot = DEFAULT_STRLEN + 1, .last_raw = true,
+		  .expect_raw = true },
+		{ .last_slot = DEFAULT_STRLEN + 1 },
+		{ .last_slot = LOOKAHEAD_LIMIT, .last_raw = true,
+		  .expect_raw = true },
+		/* Discard the candidate if the scan cannot finish. */
+		{ .last_slot = LOOKAHEAD_LIMIT, .last_raw = true,
+		  .extra_attr = true },
+	};
+	struct {
+		uint32_t proto;
+		struct nlattr rest[LOOKAHEAD_LIMIT + 1];
+	} attrs;
+	const struct nlattr pad = { .nla_len = NLA_HDRLEN,
+				    .nla_type = INET_DIAG_REQ_NONE };
+	const struct nlattr last = { .nla_len = NLA_HDRLEN + sizeof(uint32_t),
+				     .nla_type = INET_DIAG_REQ_PROTOCOL };
+	void *const buf = midtail_alloc(NLMSG_SPACE(hdrlen),
+					NLA_HDRLEN + sizeof(attrs));
+	const unsigned int proto_len = sizeof(attrs.proto);
+
+	request_protocol = IPPROTO_TCP;
+	raw_protocol = IPPROTO_UDP;
+	for (size_t i = 0; i < ARRAY_SIZE(cases); ++i) {
+		const unsigned int npad = cases[i].last_slot - 2;
+		const unsigned int shown = MIN(npad, DEFAULT_STRLEN - 1);
+		const uint32_t last_proto =
+			cases[i].last_raw ? IPPROTO_RAW : IPPROTO_TCP;
+		unsigned int len = proto_len + npad * NLA_HDRLEN + last.nla_len;
+
+		attrs.proto = cases[i].last_raw ? IPPROTO_TCP : IPPROTO_RAW;
+		for (unsigned int j = 0; j < npad; ++j)
+			attrs.rest[j] = pad;
+		attrs.rest[npad] = last;
+		memcpy(&attrs.rest[npad + 1], &last_proto, sizeof(last_proto));
+		if (cases[i].extra_attr) {
+			attrs.rest[npad + 2] = pad;
+			len += NLA_HDRLEN;
+		}
+		expect_raw_protocol = cases[i].expect_raw;
+		TEST_NLATTR_EX_END_(fd, buf, hdrlen,
+				init_inet_diag_req_v2, print_inet_diag_req_v2,
+				INET_DIAG_REQ_PROTOCOL,
+				"INET_DIAG_REQ_PROTOCOL",
+				proto_len, len, &attrs, len, false,
+				printf("%s]", cases[i].last_raw ?
+				       "IPPROTO_TCP" : "IPPROTO_RAW");
+				for (unsigned int j = 0; j < shown; ++j)
+					printf(", {nla_len=4, "
+					       "nla_type=INET_DIAG_REQ_NONE}");
+				if (cases[i].last_slot > DEFAULT_STRLEN)
+					printf(", ...");
+				else
+					printf(", [{nla_len=8, nla_type="
+					       "INET_DIAG_REQ_PROTOCOL}, "
+					       "%s]", cases[i].last_raw ?
+					       "IPPROTO_RAW" : "IPPROTO_TCP"));
+	}
+	expect_raw_protocol = false;
+}
+
+static void
 test_inet_diag_proto(const int fd)
 {
 	static const struct strval32 protos[] = {
@@ -597,6 +757,8 @@ test_inet_diag_proto(const int fd)
 	}
 
 	const uint32_t proto = IPPROTO_RAW;
+	request_protocol = IPPROTO_TCP;
+	raw_protocol = IPPROTO_UDP;
 
 	/* The declared payload extends beyond the message. */
 	TEST_NLATTR_EX_(fd, nlh0, hdrlen,
@@ -615,6 +777,124 @@ test_inet_diag_proto(const int fd)
 			    INET_DIAG_REQ_PROTOCOL, len, malformed, len,
 			    print_quoted_hex(malformed, len));
 	}
+
+	expect_raw_protocol = true;
+	TEST_NLATTR(fd, nlh0, hdrlen,
+		    init_inet_diag_req_v2, print_inet_diag_req_v2,
+		    INET_DIAG_REQ_PROTOCOL,
+		    sizeof(proto), &proto, sizeof(proto),
+		    printf("IPPROTO_RAW"));
+	request_protocol = IPPROTO_RAW;
+	for (unsigned int i = 0; i < 2; ++i) {
+		request_family = i ? AF_INET6 : AF_INET;
+		TEST_NLATTR(fd, nlh0, hdrlen,
+			    init_inet_diag_req_v2, print_inet_diag_req_v2,
+			    INET_DIAG_REQ_NONE, 4, pattern, 4,
+			    print_quoted_hex(pattern, 4));
+	}
+}
+
+static void
+test_truncated_raw_request(const int fd)
+{
+	struct {
+		struct nlmsghdr nlh;
+		struct inet_diag_req_raw req;
+		struct nlattr attr;
+		uint32_t protocol;
+	} msg;
+
+	const unsigned int header_len = NLMSG_SPACE(hdrlen);
+	request_protocol = IPPROTO_RAW;
+	raw_protocol = IPPROTO_UDP;
+	init_inet_diag_req_v2(&msg.nlh, sizeof(msg));
+	msg.attr = (struct nlattr) {
+		.nla_len = NLA_HDRLEN + sizeof(msg.protocol),
+		.nla_type = INET_DIAG_REQ_PROTOCOL,
+	};
+	msg.protocol = IPPROTO_TCP;
+
+	/* An absent override is not the same as an unobserved override. */
+	const long rc = sendto(fd, &msg, header_len, TEST_NLATTR_MSG_FLAGS,
+			       NULL, 0);
+	printf("sendto(%d, [", fd);
+	print_inet_diag_req_v2(sizeof(msg));
+	printf("], %u, " TEST_NLATTR_MSG_FLAGS_STR ", NULL, 0) = %s\n",
+	       header_len, sprintrc(rc));
+	request_protocol = IPPROTO_TCP;
+	raw_protocol = 0;
+}
+
+static void
+test_raw_request_modes(const int fd)
+{
+	static const struct {
+		struct strval32 type;
+		struct strval32 flags;
+		unsigned int family;
+		bool override;
+		bool expect_raw;
+	} cases[] = {
+		{ .type = { ARG_STR(SOCK_DIAG_BY_FAMILY) },
+		  .flags = { NLM_F_REQUEST | NLM_F_DUMP,
+			     "NLM_F_REQUEST|NLM_F_DUMP" },
+		  .family = AF_INET },
+		{ .type = { ARG_STR(SOCK_DIAG_BY_FAMILY) },
+		  .flags = { NLM_F_REQUEST | NLM_F_DUMP,
+			     "NLM_F_REQUEST|NLM_F_DUMP" },
+		  .family = AF_INET6 },
+		{ .type = { ARG_STR(SOCK_DIAG_BY_FAMILY) },
+		  .flags = { NLM_F_REQUEST | NLM_F_DUMP,
+			     "NLM_F_REQUEST|NLM_F_DUMP" },
+		  .family = AF_INET, .override = true },
+		{ .type = { ARG_STR(SOCK_DIAG_BY_FAMILY) },
+		  .flags = { NLM_F_REQUEST | NLM_F_ROOT,
+			     "NLM_F_REQUEST|NLM_F_ROOT" },
+		  .family = AF_INET },
+		{ .type = { ARG_STR(SOCK_DIAG_BY_FAMILY) },
+		  .flags = { ARG_STR(NLM_F_REQUEST) },
+		  .family = AF_INET, .expect_raw = true },
+		{ .type = { ARG_STR(SOCK_DESTROY) },
+		  .flags = { NLM_F_REQUEST | NLM_F_ROOT,
+			     "NLM_F_REQUEST|NLM_F_ROOT" },
+		  .family = AF_INET, .expect_raw = true },
+		{ .type = { 0x16, "0x16 /* SOCK_DIAG_??? */" },
+		  .flags = { ARG_STR(NLM_F_REQUEST) },
+		  .family = AF_INET, .override = true },
+	};
+	static const uint32_t proto = IPPROTO_RAW;
+
+	raw_protocol = IPPROTO_UDP;
+	for (size_t i = 0; i < ARRAY_SIZE(cases); ++i) {
+		request_type = cases[i].type;
+		request_flags = cases[i].flags;
+		request_family = cases[i].family;
+		request_protocol =
+			cases[i].override ? IPPROTO_TCP : IPPROTO_RAW;
+		expect_raw_protocol = cases[i].expect_raw;
+
+		if (cases[i].override) {
+			TEST_NLATTR(fd, nlh0, hdrlen,
+				    init_inet_diag_req_v2,
+				    print_inet_diag_req_v2,
+				    INET_DIAG_REQ_PROTOCOL,
+				    sizeof(proto), &proto, sizeof(proto),
+				    printf("IPPROTO_RAW"));
+		} else {
+			TEST_NLATTR(fd, nlh0, hdrlen,
+				    init_inet_diag_req_v2,
+				    print_inet_diag_req_v2,
+				    INET_DIAG_REQ_NONE, 4, pattern, 4,
+				    print_quoted_hex(pattern, 4));
+		}
+	}
+
+	request_type = (struct strval32) { ARG_STR(SOCK_DIAG_BY_FAMILY) };
+	request_flags = (struct strval32) { ARG_STR(NLM_F_REQUEST) };
+	request_family = AF_INET;
+	request_protocol = IPPROTO_TCP;
+	raw_protocol = 0;
+	expect_raw_protocol = false;
 }
 
 int
@@ -642,6 +922,10 @@ main(void)
 	test_bytecode_sequence(fd);
 	test_clipped_bytecode(fd);
 	test_undersized_bytecode_spans(fd);
+	test_raw_request_modes(fd);
+	test_truncated_raw_request(fd);
+	test_inet_diag_proto_tail(fd);
+	test_inet_diag_proto_scan_limit(fd);
 	test_inet_diag_proto(fd);
 
 	printf("+++ exited with 0 +++\n");

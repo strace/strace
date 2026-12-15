@@ -71,11 +71,11 @@ print_sockfd(int sockfd, const char *pfx, const char *sfx)
 # define TEST_NLATTR_MSG_FLAGS_STR "MSG_DONTWAIT"
 #endif
 
-#define TEST_NLATTR_EX_(fd_, nlh0_, hdrlen_,				\
+#define TEST_NLATTR_EX_END_(fd_, nlh0_, hdrlen_,				\
 		     init_msg_, print_msg_,				\
 		     nla_type_, nla_type_str_,				\
 		     nla_data_len_, nla_total_len_,			\
-		     src_, slen_, ...)					\
+		     src_, slen_, close_last_, ...)			\
 	do {								\
 		struct nlmsghdr *const nlh =				\
 			(nlh0_) - (NLA_HDRLEN + (slen_));		\
@@ -102,7 +102,7 @@ print_sockfd(int sockfd, const char *pfx, const char *sfx)
 									\
 		{ __VA_ARGS__; }					\
 									\
-		if ((nla_total_len_) > (nla_data_len_))			\
+		if ((nla_total_len_) > (nla_data_len_) && (close_last_))	\
 			printf("]");					\
 									\
 		printf("]], %u, " XLAT_FMT ", NULL, 0) = %s\n",		\
@@ -110,6 +110,15 @@ print_sockfd(int sockfd, const char *pfx, const char *sfx)
 					 TEST_NLATTR_MSG_FLAGS_STR),	\
 		       errstr);						\
 	} while (0)
+
+#define TEST_NLATTR_EX_(fd_, nlh0_, hdrlen_, init_msg_, print_msg_,	\
+			nla_type_, nla_type_str_, nla_data_len_,		\
+			nla_total_len_, src_, slen_, ...)			\
+	TEST_NLATTR_EX_END_((fd_), (nlh0_), (hdrlen_),			\
+			    (init_msg_), (print_msg_),			\
+			    (nla_type_), (nla_type_str_),		\
+			    (nla_data_len_), (nla_total_len_),		\
+			    (src_), (slen_), true, __VA_ARGS__)
 
 #define TEST_NLATTR_(fd_, nlh0_, hdrlen_,				\
 		     init_msg_, print_msg_,				\

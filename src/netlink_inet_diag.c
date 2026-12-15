@@ -324,6 +324,29 @@ decode_inet_diag_bc_op(struct tcb *const tcp,
 	return true;
 }
 
+static uint32_t
+inet_diag_request_protocol(struct tcb *tcp, uint32_t protocol,
+			   kernel_ulong_t addr, unsigned int len)
+{
+	struct nla_scan scan = { .addr = addr, .len = len };
+	struct nlattr nla;
+	kernel_ulong_t payload;
+	enum nla_scan_result result;
+
+	while ((result = next_nlattr(tcp, &scan, &nla, &payload))
+	       == NLA_SCAN_ATTR) {
+		if ((nla.nla_type & NLA_TYPE_MASK) != INET_DIAG_REQ_PROTOCOL)
+			continue;
+		/* The kernel keeps the last protocol attribute. */
+		if (nla.nla_len != NLA_HDRLEN + sizeof(uint32_t)
+		    || umove(tcp, payload, &protocol))
+			return UINT32_MAX;
+	}
+	/* inet_diag_parse_attrs() ignores an unparseable tail. */
+	return result == NLA_SCAN_END || result == NLA_SCAN_TAIL
+	       ? protocol : UINT32_MAX;
+}
+
 static
 DECL_NLA(inet_diag_req_protocol)
 {
@@ -407,7 +430,8 @@ decode_inet_diag_req_v2(struct tcb *const tcp,
 			const kernel_ulong_t addr,
 			const unsigned int len)
 {
-	struct inet_diag_req_v2 req = { .sdiag_family = family };
+	/* Raw requests store the underlying protocol in the v2 pad byte. */
+	struct inet_diag_req_raw req = { .sdiag_family = family };
 	size_t offset = sizeof(req.sdiag_family);
 	bool decode_nla = false;
 
@@ -426,6 +450,24 @@ decode_inet_diag_req_v2(struct tcb *const tcp,
 					  inet_diag_extended_flags,
 					  "1<<INET_DIAG_\?\?\?-1");
 			tprint_struct_next();
+			const unsigned int hdrlen = NLMSG_ALIGN(sizeof(req));
+			/* Raw dumps ignore the underlying protocol byte. */
+			const bool is_exact =
+				nlmsghdr->nlmsg_type == SOCK_DESTROY
+				|| (nlmsghdr->nlmsg_type == SOCK_DIAG_BY_FAMILY
+				    && !(nlmsghdr->nlmsg_flags & NLM_F_DUMP));
+			/* A truncated message may hide a protocol override. */
+			if (is_exact
+			    && len == nlmsghdr->nlmsg_len - NLMSG_HDRLEN
+			    && inet_diag_request_protocol(tcp,
+							  req.sdiag_protocol,
+							  addr + hdrlen,
+							  len - hdrlen)
+			       == IPPROTO_RAW) {
+				PRINT_FIELD_XVAL(req, sdiag_raw_protocol,
+						 inet_protocols, "IPPROTO_???");
+				tprint_struct_next();
+			}
 			PRINT_FIELD_FLAGS(req, idiag_states,
 					  tcp_state_flags, "1<<TCP_???");
 			tprint_struct_next();
