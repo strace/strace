@@ -324,12 +324,34 @@ decode_inet_diag_bc_op(struct tcb *const tcp,
 	return true;
 }
 
+static
+DECL_NLA(inet_diag_req_protocol)
+{
+	/* inet_diag_parse_attrs() requires exactly one u32. */
+	return len == sizeof(uint32_t)
+	       && decode_nla_ip_proto(tcp, addr, len, NULL);
+}
+
 static const nla_decoder_t inet_diag_req_nla_decoders[] = {
 	[INET_DIAG_REQ_NONE]		= NULL,
 	[INET_DIAG_REQ_BYTECODE]	= decode_inet_diag_bc_op,
 	[INET_DIAG_REQ_SK_BPF_STORAGES]	= NULL, /* no payload */
-	[INET_DIAG_REQ_PROTOCOL]	= decode_nla_ip_proto,
+	[INET_DIAG_REQ_PROTOCOL]	= decode_nla_inet_diag_req_protocol,
 };
+
+static void
+decode_inet_diag_req_attrs(struct tcb *tcp, kernel_ulong_t addr,
+			   unsigned int len)
+{
+	static const unsigned int complete_types[] = {
+		INET_DIAG_REQ_BYTECODE, INET_DIAG_REQ_PROTOCOL,
+	};
+
+	decode_nlattr_with_complete_types(tcp, addr, len, inet_diag_req_attrs,
+					 "INET_DIAG_REQ_???",
+					 ARRSZ_PAIR(inet_diag_req_nla_decoders),
+					 NULL, ARRSZ_PAIR(complete_types));
+}
 
 static void
 decode_inet_diag_req_compat(struct tcb *const tcp,
@@ -374,10 +396,7 @@ decode_inet_diag_req_compat(struct tcb *const tcp,
 	offset = NLMSG_ALIGN(sizeof(req));
 	if (decode_nla && len > offset) {
 		tprint_array_element_next();
-		decode_nlattr(tcp, addr + offset, len - offset,
-			      inet_diag_req_attrs, "INET_DIAG_REQ_???",
-			      inet_diag_req_nla_decoders,
-			      ARRAY_SIZE(inet_diag_req_nla_decoders), NULL);
+		decode_inet_diag_req_attrs(tcp, addr + offset, len - offset);
 	}
 }
 
@@ -421,10 +440,7 @@ decode_inet_diag_req_v2(struct tcb *const tcp,
 	offset = NLMSG_ALIGN(sizeof(req));
 	if (decode_nla && len > offset) {
 		tprint_array_element_next();
-		decode_nlattr(tcp, addr + offset, len - offset,
-			      inet_diag_req_attrs, "INET_DIAG_REQ_???",
-			      inet_diag_req_nla_decoders,
-			      ARRAY_SIZE(inet_diag_req_nla_decoders), NULL);
+		decode_inet_diag_req_attrs(tcp, addr + offset, len - offset);
 	}
 }
 

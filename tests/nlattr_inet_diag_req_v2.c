@@ -509,6 +509,30 @@ test_bytecode_sequence(const int fd)
 }
 
 static void
+test_clipped_bytecode(const int fd)
+{
+	static const struct inet_diag_bc_op bc[] = {
+		{ .code = INET_DIAG_BC_NOP, .yes = sizeof(bc[0]) },
+		{ .code = INET_DIAG_BC_S_EQ, .yes = 2 * sizeof(bc[0]),
+		  .no = 3 * sizeof(bc[0]) },
+		{ .no = 12345 },
+	};
+	static const unsigned int available[] = {
+		sizeof(bc[0]),
+		sizeof(bc) - sizeof(bc[2].no),
+	};
+
+	for (size_t i = 0; i < ARRAY_SIZE(available); ++i) {
+		TEST_NLATTR_EX_(fd, nlh0, hdrlen,
+				init_inet_diag_req_v2, print_inet_diag_req_v2,
+				INET_DIAG_REQ_BYTECODE,
+				"INET_DIAG_REQ_BYTECODE",
+				sizeof(bc), available[i], bc, available[i],
+				print_quoted_hex(bc, available[i]));
+	}
+}
+
+static void
 test_undersized_bytecode_spans(const int fd)
 {
 	static const struct inet_diag_bc_op port[] = {
@@ -572,6 +596,25 @@ test_inet_diag_proto(const int fd)
 			    printf("%s", protos[i].str));
 	}
 
+	const uint32_t proto = IPPROTO_RAW;
+
+	/* The declared payload extends beyond the message. */
+	TEST_NLATTR_EX_(fd, nlh0, hdrlen,
+			init_inet_diag_req_v2, print_inet_diag_req_v2,
+			INET_DIAG_REQ_PROTOCOL, "INET_DIAG_REQ_PROTOCOL",
+			sizeof(uint64_t), sizeof(proto), &proto, sizeof(proto),
+			print_quoted_hex(&proto, sizeof(proto)));
+
+	/* Only a four-byte INET_DIAG_REQ_PROTOCOL is valid. */
+	static const uint8_t malformed[sizeof(uint64_t)] = { IPPROTO_RAW };
+	for (unsigned int len = 1; len <= sizeof(malformed); ++len) {
+		if (len == sizeof(proto))
+			continue;
+		TEST_NLATTR(fd, nlh0, hdrlen,
+			    init_inet_diag_req_v2, print_inet_diag_req_v2,
+			    INET_DIAG_REQ_PROTOCOL, len, malformed, len,
+			    print_quoted_hex(malformed, len));
+	}
 }
 
 int
@@ -597,6 +640,7 @@ main(void)
 	test_inet_diag_bc_nop(fd);
 	test_oversized_bytecode_operands(fd);
 	test_bytecode_sequence(fd);
+	test_clipped_bytecode(fd);
 	test_undersized_bytecode_spans(fd);
 	test_inet_diag_proto(fd);
 

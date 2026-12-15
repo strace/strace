@@ -88,6 +88,18 @@ main(void)
 	TEST_NLATTR(fd, nlh0, hdrlen, init_inet_diag_req, print_inet_diag_req,
 		    INET_DIAG_REQ_BYTECODE, sizeof(nop), &nop, sizeof(nop),
 		    printf("{code=INET_DIAG_BC_NOP, yes=4, no=0}"));
+	TEST_NLATTR_EX_(fd, nlh0, hdrlen,
+			init_inet_diag_req, print_inet_diag_req,
+			INET_DIAG_REQ_BYTECODE, "INET_DIAG_REQ_BYTECODE",
+			2 * sizeof(nop), sizeof(nop), &nop, sizeof(nop),
+			print_quoted_hex(&nop, sizeof(nop)));
+
+	static const uint32_t proto = IPPROTO_RAW;
+	TEST_NLATTR_EX_(fd, nlh0, hdrlen,
+			init_inet_diag_req, print_inet_diag_req,
+			INET_DIAG_REQ_PROTOCOL, "INET_DIAG_REQ_PROTOCOL",
+			sizeof(uint64_t), sizeof(proto), &proto, sizeof(proto),
+			print_quoted_hex(&proto, sizeof(proto)));
 
 	puts("+++ exited with 0 +++");
 	return 0;
