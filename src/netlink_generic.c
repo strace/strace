@@ -83,10 +83,12 @@ decode_netlink_generic(struct tcb *const tcp,
 	if (!umove_or_printaddr(tcp, addr, &h)) {
 		netlink_generic_decoder_t decoder =
 			lookup_genl_decoder(tcp, nlmsghdr->nlmsg_type);
+		const bool message_complete =
+			len == nlmsghdr->nlmsg_len - NLMSG_HDRLEN;
 		const kernel_ulong_t attrs = addr + GENL_HDRLEN;
 		const unsigned int attrs_len = len - GENL_HDRLEN;
 		if (!decoder || !decoder(tcp, &h, nlmsghdr->nlmsg_flags,
-					 attrs, attrs_len)) {
+					 message_complete, attrs, attrs_len)) {
 			print_genl_header(&h, NULL, NULL);
 			if (attrs_len) {
 				tprint_array_element_next();

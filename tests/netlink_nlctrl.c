@@ -12,6 +12,10 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include "netlink.h"
+#define TEST_NLATTR_MSG_FLAGS (MSG_OOB | MSG_DONTWAIT)
+#define TEST_NLATTR_MSG_FLAGS_STR "MSG_OOB|MSG_DONTWAIT"
+#define TEST_NETLINK_MSG_FLAGS TEST_NLATTR_MSG_FLAGS
+#define TEST_NETLINK_MSG_FLAGS_STR TEST_NLATTR_MSG_FLAGS_STR
 #include "test_netlink.h"
 #include "test_nlattr.h"
 #include <linux/genetlink.h>
@@ -173,8 +177,8 @@ test_nla_ops(const int fd)
 		{ ARG_STR(CTRL_ATTR_OP_FLAGS) },
 	};
 	static const struct strval32 cmds[] = {
-		{ ARG_STR(CTRL_CMD_GETFAMILY) },
-		{ ARG_STR(CTRL_CMD_GETPOLICY) },
+		{ CTRL_CMD_GETFAMILY, "3" },
+		{ CTRL_CMD_GETPOLICY, "10" },
 	};
 	static const struct strval32 flags[] = {
 		{ ARG_STR(GENL_CMD_CAP_DO|GENL_CMD_CAP_DUMP|GENL_CMD_CAP_HASPOL) },
@@ -689,6 +693,13 @@ test_nla_ops_family(const int fd)
 			       );	\
 	} while (0)
 
+	static const struct strval32 nlctrl_cmds[] = {
+		{ ARG_STR(CTRL_CMD_GETFAMILY) },
+		{ ARG_STR(CTRL_CMD_GETPOLICY) },
+		{ 0xffffffff, "CTRL_CMD_???" },
+	};
+	TEST_NLA_OPS_FAMILY("nlctrl", nlctrl_cmds);
+
 	static const struct strval32 devlink_cmds[] = {
 		{ ARG_STR(DEVLINK_CMD_GET) },
 		{ ARG_STR(DEVLINK_CMD_NOTIFY_FILTER_SET) },
@@ -771,6 +782,155 @@ test_nlmsg_done(const int fd)
 		     printf("{error=%d}", num));
 }
 
+static void
+test_nla_ops_before_name(const int fd)
+{
+	enum { LOOKAHEAD_LIMIT = 256 };
+	struct {
+		struct nlattr item;
+		struct nlattr id;
+		uint32_t cmd;
+	} op = {
+		.item = { .nla_len = sizeof(op), .nla_type = 1 },
+		.id = { .nla_type = CTRL_ATTR_OP_ID },
+		.cmd = ETHTOOL_MSG_STRSET_GET,
+	};
+	static const struct {
+		const char *name;
+		unsigned int size;
+		const char *cmd;
+		unsigned int npad;
+		bool extra_attr;
+	} cases[] = {
+		{ .name = "ethtool", .size = sizeof("ethtool"),
+		  .cmd = "ETHTOOL_MSG_STRSET_GET" },
+		{ .name = "ethtool", .size = sizeof("ethtool"),
+		  .cmd = NULL }, /* Clipped op ID. */
+		{ .name = "other", .size = sizeof("other"), .cmd = "1" },
+		{ .name = "ethtool", .size = sizeof("ethtool") - 1,
+		  .cmd = "1" },
+		{ .name = "nlctrl", .size = sizeof("nlctrl"),
+		  .cmd = "CTRL_CMD_NEWFAMILY" },
+		{ .name = "ethtool", .size = sizeof("ethtool"),
+		  .cmd = "ETHTOOL_MSG_STRSET_GET", .npad = DEFAULT_STRLEN - 2 },
+		{ .name = "ethtool", .size = sizeof("ethtool"),
+		  .cmd = "ETHTOOL_MSG_STRSET_GET", .npad = DEFAULT_STRLEN - 1 },
+		{ .name = "ethtool", .size = sizeof("ethtool"),
+		  .cmd = "ETHTOOL_MSG_STRSET_GET",
+		  .npad = LOOKAHEAD_LIMIT - 2 },
+		/* The extra attribute prevents the scan from finishing. */
+		{ .name = "ethtool", .size = sizeof("ethtool"),
+		  .cmd = "1", .npad = LOOKAHEAD_LIMIT - 2, .extra_attr = true },
+	};
+	const struct nlattr pad = { .nla_len = NLA_HDRLEN,
+				    .nla_type = CTRL_ATTR_UNSPEC };
+	unsigned char payload[sizeof(op) + LOOKAHEAD_LIMIT * NLA_HDRLEN
+			      + NLA_ALIGN(GENL_NAMSIZ)];
+	void *const nlh0 = midtail_alloc(NLMSG_SPACE(sizeof(struct genlmsghdr)),
+					 NLA_HDRLEN + sizeof(payload));
+	for (size_t i = 0; i < ARRAY_SIZE(cases); ++i) {
+		const unsigned int size = cases[i].size;
+		const unsigned int npad = cases[i].npad;
+		const unsigned int shown = MIN(npad, DEFAULT_STRLEN - 1);
+		const struct nlattr name = {
+			.nla_len = NLA_HDRLEN + size,
+			.nla_type = CTRL_ATTR_FAMILY_NAME,
+		};
+		op.id.nla_len = NLA_HDRLEN + sizeof(op.cmd)
+				+ (cases[i].cmd ? 0 : sizeof(uint32_t));
+		memcpy(payload, &op, sizeof(op));
+		unsigned char *pos = payload + sizeof(op);
+		for (unsigned int j = 0; j < npad; ++j, pos += NLA_HDRLEN)
+			memcpy(pos, &pad, sizeof(pad));
+		memcpy(pos, &name, sizeof(name));
+		memcpy(pos + NLA_HDRLEN, cases[i].name, size);
+		pos += name.nla_len;
+		if (cases[i].extra_attr) {
+			const unsigned int padding =
+				NLA_ALIGN(name.nla_len) - name.nla_len;
+			memset(pos, 0, padding);
+			pos += padding;
+			memcpy(pos, &pad, sizeof(pad));
+			pos += NLA_HDRLEN;
+		}
+		const unsigned int len = pos - payload;
+		const char *suffix = size == strlen(cases[i].name) ? "..." : "";
+		TEST_NLATTR_EX_END_(fd, nlh0, sizeof(struct genlmsghdr),
+				init_genlmsghdr, print_genlmsghdr,
+				CTRL_ATTR_OPS, "CTRL_ATTR_OPS",
+				sizeof(op), len, payload, len, false,
+				printf("[{nla_len=%zu, nla_type=0x1}, "
+				       "[{nla_len=%u, "
+				       "nla_type=CTRL_ATTR_OP_ID}, ",
+				       sizeof(op), op.id.nla_len);
+				if (cases[i].cmd)
+					printf("%s", cases[i].cmd);
+				else
+					print_quoted_hex(&op.cmd,
+							 sizeof(op.cmd));
+				printf("]]]");
+				for (unsigned int j = 0; j < shown; ++j)
+					printf(", {nla_len=4, "
+					       "nla_type=CTRL_ATTR_UNSPEC}");
+				if (npad >= DEFAULT_STRLEN - 1)
+					printf(", ...");
+				else
+					printf(", [{nla_len=%u, nla_type="
+					       "CTRL_ATTR_FAMILY_NAME}, "
+					       "\"%s\"%s]",
+					       name.nla_len, cases[i].name,
+					       suffix));
+	}
+}
+
+static void
+test_truncated_nlmsg_ops(const int fd)
+{
+	struct {
+		struct nlmsghdr nlh;
+		struct genlmsghdr genl;
+		struct nlattr family;
+		char name[sizeof(ETHTOOL_GENL_NAME)];
+		struct nlattr ops;
+		struct nlattr op;
+		struct nlattr id;
+		uint32_t cmd;
+	} msg = {
+		.family = { .nla_len = NLA_HDRLEN + sizeof(msg.name),
+			    .nla_type = CTRL_ATTR_FAMILY_NAME },
+		.name = ETHTOOL_GENL_NAME,
+		.ops = { .nla_len = 3 * NLA_HDRLEN + sizeof(msg.cmd),
+			 .nla_type = CTRL_ATTR_OPS },
+		.op = { .nla_len = 2 * NLA_HDRLEN + sizeof(msg.cmd),
+			.nla_type = 1 },
+		.id = { .nla_len = NLA_HDRLEN + sizeof(msg.cmd),
+			.nla_type = CTRL_ATTR_OP_ID },
+		.cmd = ETHTOOL_MSG_STRSET_GET,
+	};
+
+	init_genlmsghdr(&msg.nlh, sizeof(msg));
+	for (unsigned int truncated = 0; truncated < 2; ++truncated) {
+		/* The missing tail could contain another family name. */
+		msg.nlh.nlmsg_len = sizeof(msg)
+				    + truncated * msg.family.nla_len;
+		const char *const errstr =
+			sprintrc(sendto(fd, &msg, sizeof(msg),
+					MSG_OOB | MSG_DONTWAIT, NULL, 0));
+
+		printf("sendto(%d, [", fd);
+		print_genlmsghdr(msg.nlh.nlmsg_len);
+		printf(", [[{nla_len=%u, nla_type=CTRL_ATTR_FAMILY_NAME}, "
+		       "\"%s\"], [{nla_len=%u, nla_type=CTRL_ATTR_OPS}, "
+		       "[{nla_len=%u, nla_type=0x1}, "
+		       "[{nla_len=%u, nla_type=CTRL_ATTR_OP_ID}, %s]]]]]"
+		       ", %zu, MSG_OOB|MSG_DONTWAIT, NULL, 0) = %s\n",
+		       msg.family.nla_len, msg.name, msg.ops.nla_len,
+		       msg.op.nla_len, msg.id.nla_len,
+		       truncated ? "1" : "ETHTOOL_MSG_STRSET_GET",
+		       sizeof(msg), errstr);
+	}
+}
+
 int
 main(void)
 {
@@ -790,6 +950,8 @@ main(void)
 	test_nla_policy(fd);
 	test_nla_op_policy(fd);
 	test_nla_ops_family(fd);
+	test_nla_ops_before_name(fd);
+	test_truncated_nlmsg_ops(fd);
 	test_nlmsg_done(fd);
 
 	printf("+++ exited with 0 +++\n");

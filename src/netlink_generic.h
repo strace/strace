@@ -16,6 +16,7 @@ bool							\
 genl_decode_name(struct tcb *tcp,			\
 		 const struct genlmsghdr *hdr,		\
 		 uint16_t flags,				\
+		 bool message_complete,			\
 		 kernel_ulong_t addr,			\
 		 unsigned int len)			\
 /* End of DECL_NETLINK_GENERIC_DECODER definition. */

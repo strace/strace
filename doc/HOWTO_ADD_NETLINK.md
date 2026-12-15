@@ -504,6 +504,11 @@ attributes. Use the current message's `flags`, not syscall
 direction, to distinguish requests from replies when the command spaces
 differ.
 
+The `message_complete` argument indicates whether all bytes declared by
+`nlmsg_len` are available, not counting alignment padding between messages.
+Use it when decoding a field depends on attributes elsewhere in the
+message that might be missing from a truncated buffer.
+
 For families other than `nlctrl`, strace takes a snapshot of the Generic
 Netlink family registry on first use. A family registered later may not
 get its name or decoder, and reusing a family ID can leave the old name

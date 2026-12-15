@@ -14,6 +14,11 @@
 #include <sys/socket.h>
 #include "netlink.h"
 
+#ifndef TEST_NETLINK_MSG_FLAGS
+# define TEST_NETLINK_MSG_FLAGS MSG_DONTWAIT
+# define TEST_NETLINK_MSG_FLAGS_STR "MSG_DONTWAIT"
+#endif
+
 #define TEST_NETLINK_(fd_, nlh0_,					\
 		      type_, type_str_,					\
 		      flags_, flags_str_,				\
@@ -33,7 +38,8 @@
 									\
 		const char *const errstr =				\
 			sprintrc(sendto((fd_), TEST_NETLINK_nlh,	\
-					msg_len, MSG_DONTWAIT,		\
+					msg_len,			\
+					TEST_NETLINK_MSG_FLAGS,		\
 					NULL, 0));			\
 									\
 		printf("sendto(%d, [{nlmsg_len=%u, nlmsg_type=%s"	\
@@ -43,7 +49,10 @@
 		{ __VA_ARGS__; }					\
 									\
 		printf("], %u, " XLAT_FMT ", NULL, 0) = %s\n",		\
-		       msg_len, XLAT_ARGS(MSG_DONTWAIT), errstr);	\
+		       msg_len,						\
+		       XLAT_SEL(TEST_NETLINK_MSG_FLAGS,			\
+				TEST_NETLINK_MSG_FLAGS_STR),		\
+		       errstr);						\
 	} while (0)
 
 #define TEST_NETLINK(fd_, nlh0_, type_, flags_,				\

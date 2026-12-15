@@ -53,8 +53,10 @@ Noteworthy changes in release ?.? (????-??-??)
     Raw socket lookups and destroy requests now show the underlying protocol.
   * INET diagnostic replies now show BPF storage values as raw bytes, and
     SMC diagnostics no longer truncate socket addresses.
-  * Fixed Generic Netlink controller decoding when family discovery fails.
-    Advertised operations now use the correct command names.
+  * Generic Netlink controller messages are decoded even when other family
+    names are unavailable.
+    Advertised operations now use the correct command names regardless of
+    attribute order.
   * Fixed a tracing failure during process termination caused by mistaking
     an unavailable signal-delivery-stop for a group-stop.
   * Fixed -yy PTY endpoint annotations for file descriptors belonging to another

@@ -89,34 +89,55 @@ static const struct ctrl_family {
 	},
 };
 
-static
-DECL_NLA(ctrl_attr_family_name)
+static const struct ctrl_family *
+find_ctrl_family(struct tcb *tcp, kernel_ulong_t addr, unsigned int len)
 {
-	char name[GENL_NAMSIZ];
+	const struct ctrl_family *family = NULL;
+	struct nla_scan scan = { .addr = addr, .len = len };
+	struct nlattr nla;
+	kernel_ulong_t payload;
+	enum nla_scan_result result;
 
-	if (len <= sizeof(name) && umoven(tcp, addr, len, name) == 0) {
-		unsigned int *idx = (void *) opaque_data;
-		for (unsigned int i = 0; i < ARRAY_SIZE(family_names); ++i) {
-			if (strncmp(name, family_names[i].family, len) == 0) {
-				*idx = i;
+	while ((result = next_nlattr(tcp, &scan, &nla, &payload))
+	       == NLA_SCAN_ATTR) {
+		if ((nla.nla_type & NLA_TYPE_MASK) != CTRL_ATTR_FAMILY_NAME)
+			continue;
+
+		char name[GENL_NAMSIZ];
+		const unsigned int size = nla.nla_len - NLA_HDRLEN;
+		if (!size || size > sizeof(name)
+		    || umoven(tcp, payload, size, name))
+			return NULL;
+
+		const struct ctrl_family *match = NULL;
+		for (size_t i = 0; i < ARRAY_SIZE(family_names); ++i) {
+			const char *known = family_names[i].family;
+			if (size == strlen(known) + 1
+			    && !memcmp(name, known, size)) {
+				match = &family_names[i];
 				break;
 			}
 		}
+		if (!match || (family && family != match))
+			return NULL;
+		family = match;
 	}
 
-	return decode_nla_str(tcp, addr, len, NULL);
+	return result == NLA_SCAN_END ? family : NULL;
 }
 
 static
 DECL_NLA(ctrl_attr_op_id)
 {
-	const unsigned int *idx = opaque_data;
+	const struct ctrl_family *family = opaque_data;
 	if (len != sizeof(uint32_t))
 		return false;
+	if (!family)
+		return decode_nla_u32(tcp, addr, len, NULL);
 
 	struct decode_nla_xlat_opts opts = {
-		.xlat = family_names[*idx].cmd,
-		.dflt = family_names[*idx].dflt,
+		.xlat = family->cmd,
+		.dflt = family->dflt,
 		.size = 4,
 	};
 
@@ -231,7 +252,7 @@ DECL_NETLINK_GENERIC_DECODER(decode_nlctrl)
 		static const nla_decoder_t decoders[] = {
 			[CTRL_ATTR_UNSPEC] = NULL,
 			[CTRL_ATTR_FAMILY_ID] = decode_nla_x16,
-			[CTRL_ATTR_FAMILY_NAME] = decode_nla_ctrl_attr_family_name,
+			[CTRL_ATTR_FAMILY_NAME] = decode_nla_str,
 			[CTRL_ATTR_VERSION] = decode_nla_u32,
 			[CTRL_ATTR_HDRSIZE] = decode_nla_u32,
 			[CTRL_ATTR_MAXATTR] = decode_nla_u32,
@@ -242,11 +263,13 @@ DECL_NETLINK_GENERIC_DECODER(decode_nlctrl)
 			[CTRL_ATTR_OP] = decode_nla_u32,
 		};
 
-		unsigned int family_names_idx = 0;
+		/* A missing tail may contain a conflicting family name. */
+		const struct ctrl_family *family = message_complete
+			? find_ctrl_family(tcp, addr, len) : NULL;
 
 		tprint_array_element_next();
 		decode_nlattr(tcp, addr, len, genl_ctrl_attr, "CTRL_ATTR_???",
-			      ARRSZ_PAIR(decoders), &family_names_idx);
+			      ARRSZ_PAIR(decoders), family);
 	}
 	return true;
 }
