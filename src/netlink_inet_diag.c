@@ -77,7 +77,8 @@ decode_inet_diag_hostcond(struct tcb *const tcp,
 	tprint_struct_next();
 	PRINT_FIELD_U(cond, prefix_len);
 	tprint_struct_next();
-	PRINT_FIELD_U(cond, port);
+	/* The bytecode executor uses -1 as a wildcard. */
+	PRINT_FIELD_D(cond, port);
 
 	if (len > sizeof(cond)) {
 		tprint_struct_next();

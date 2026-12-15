@@ -117,7 +117,7 @@ test_inet_diag_bc_s_cond(const int fd)
 	static const struct inet_diag_hostcond cond = {
 		.family = AF_UNSPEC,
 		.prefix_len = 0xad,
-		.port = 0xadfa
+		.port = -1
 	};
 	char buf[sizeof(op) + sizeof(cond)];
 	memcpy(buf, &op, sizeof(op));
@@ -149,7 +149,7 @@ test_inet_diag_bc_s_cond(const int fd)
 		    printf(", ");
 		    PRINT_FIELD_U(cond, prefix_len);
 		    printf(", ");
-		    PRINT_FIELD_U(cond, port);
+		    PRINT_FIELD_D(cond, port);
 		    printf("}"));
 }
 
