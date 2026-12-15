@@ -316,20 +316,21 @@ stpcpy(char *dst, const char *src)
  * Returns -1 if no more bits are set.
  *
  * We never touch bytes we don't need to.
- * On big-endian, array is assumed to consist of
- * current_wordsize wide words: for example, is current_wordsize is 4,
+ * On big-endian, the array is assumed to consist of native-endian words
+ * of wordsize bytes, where wordsize is a power of two.  If wordsize is 4,
  * the bytes are walked in 3,2,1,0, 7,6,5,4, 11,10,9,8 ... sequence.
  * On little-endian machines, word size is immaterial.
  */
 int
-next_set_bit(const void *bit_array, unsigned cur_bit, unsigned size_bits)
+next_set_bit_with_wordsize(const void *bit_array, unsigned cur_bit,
+			   unsigned size_bits, unsigned wordsize)
 {
 	const unsigned endian = 1;
 	int little_endian = *(char *) (void *) &endian;
 
 	const uint8_t *array = bit_array;
 	unsigned pos = cur_bit / 8;
-	unsigned pos_xor_mask = little_endian ? 0 : current_wordsize-1;
+	unsigned pos_xor_mask = little_endian ? 0 : wordsize - 1;
 
 	for (;;) {
 		uint8_t bitmask;

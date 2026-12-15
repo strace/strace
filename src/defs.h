@@ -943,7 +943,15 @@ extern uint64_t xrlookup(const struct xlat *, const char *, uint64_t);
 const struct xlat *genl_families_xlat(struct tcb *tcp);
 
 extern unsigned long get_pagesize(void);
-extern int next_set_bit(const void *bit_array, unsigned cur_bit, unsigned size_bits);
+extern int next_set_bit_with_wordsize(const void *bit_array, unsigned cur_bit,
+				     unsigned size_bits, unsigned wordsize);
+
+static inline int
+next_set_bit(const void *bit_array, unsigned cur_bit, unsigned size_bits)
+{
+	return next_set_bit_with_wordsize(bit_array, cur_bit, size_bits,
+					  current_wordsize);
+}
 
 /*
  * Returns STR if it does not start with PREFIX,
