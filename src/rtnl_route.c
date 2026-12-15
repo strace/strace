@@ -54,6 +54,7 @@ struct route_attr_ctx {
 	const struct nlmsghdr *nlh;
 	uint8_t family;
 	uint8_t type;
+	bool in_nexthop;
 };
 
 static bool
@@ -75,10 +76,10 @@ DECL_NLA(route_prefix)
 	const struct route_attr_ctx *const ctx = opaque_data;
 
 	/* The multicast routing families use IP addresses for RTA_DST/SRC. */
-	if (ctx->family == RTNL_FAMILY_IPMR)
+	if (!ctx->in_nexthop && ctx->family == RTNL_FAMILY_IPMR)
 		return len == sizeof(struct in_addr)
 		       && decode_nla_in_addr(tcp, addr, len, NULL);
-	if (ctx->family == RTNL_FAMILY_IP6MR)
+	if (!ctx->in_nexthop && ctx->family == RTNL_FAMILY_IP6MR)
 		return len == sizeof(struct in6_addr)
 		       && decode_nla_in6_addr(tcp, addr, len, NULL);
 
@@ -237,6 +238,10 @@ static
 DECL_NLA(rta_expires)
 {
 	const struct route_attr_ctx *const ctx = opaque_data;
+	/* Neither expiry format is defined for a nexthop attribute. */
+	if (ctx->in_nexthop)
+		return false;
+
 	const bool request = ctx->nlh->nlmsg_flags & NLM_F_REQUEST;
 
 	/* IPv6 route adds and deletes both use rtm_to_fib6_config(). */
@@ -333,27 +338,58 @@ decode_rta_multipath(struct tcb *const tcp,
 	bool is_array = false;
 	struct rtnexthop nh;
 	kernel_ulong_t cur = addr;
-	kernel_ulong_t left = len;
+	unsigned int left = len;
+	const struct route_attr_ctx *const ctx = opaque_data;
 
-	if (len < sizeof(nh))
+	/* RTA_MULTIPATH is a route attribute, not a nexthop attribute. */
+	if (ctx->in_nexthop || len < sizeof(nh))
 		return false;
 
-	while (!umove_or_printaddr(tcp, cur, &nh)) {
-		static const size_t offset = RTNH_ALIGN(sizeof(nh));
-		const unsigned int rtnh_len = MIN(left, nh.rtnh_len);
+	struct route_attr_ctx nh_ctx = *ctx;
 
-		if (cur == addr && nh.rtnh_len < len) {
+	nh_ctx.in_nexthop = true;
+
+	for (unsigned int elt = 0; ; ++elt) {
+		if (elt) {
+			tprint_array_next();
+			if (sequence_truncation_needed(tcp, elt + 1)) {
+				tprint_more_data_follows();
+				break;
+			}
+		}
+
+		if (left < sizeof(nh)) {
+			tprint_object_begin();
+			printstr_ex(tcp, cur, left, QUOTE_FORCE_HEX);
+			tprint_object_end();
+			break;
+		}
+		if (!tfetch_obj(tcp, cur, &nh)) {
+			if (is_array)
+				tprint_array_element_fetch_failed(cur);
+			else
+				printaddr(cur);
+			break;
+		}
+
+		const bool valid = nh.rtnh_len >= sizeof(nh)
+				   && nh.rtnh_len <= left;
+		const unsigned int step = RTNH_ALIGN(nh.rtnh_len);
+		const bool next = valid && step < left && cur + step > cur;
+		const unsigned int offset = RTNH_ALIGN(sizeof(nh));
+		/* Preserve the rest as raw bytes if the length is invalid. */
+		const unsigned int record_len = valid ? nh.rtnh_len : left;
+		const bool has_data = record_len > offset;
+
+		if (!elt && next) {
 			tprint_array_begin();
 			is_array = true;
 		}
 
-		if (cur > addr)
-			tprint_array_next();
-
 		if (is_array)
 			tprint_object_begin();
 
-		if (rtnh_len > offset) {
+		if (has_data) {
 			tprint_array_begin();
 			tprint_object_begin();
 		}
@@ -370,13 +406,16 @@ decode_rta_multipath(struct tcb *const tcp,
 		PRINT_FIELD_IFINDEX(nh, rtnh_ifindex);
 		tprint_struct_end();
 
-		if (rtnh_len > offset) {
+		if (has_data) {
 			tprint_array_element_next();
-			decode_route_attrs(tcp, cur + offset, rtnh_len - offset,
-					   opaque_data);
-		}
-
-		if (rtnh_len > offset) {
+			if (valid)
+				decode_route_attrs(tcp, cur + offset,
+						   record_len - offset,
+						   &nh_ctx);
+			else
+				printstr_ex(tcp, cur + offset,
+					    record_len - offset,
+					    QUOTE_FORCE_HEX);
 			tprint_object_end();
 			tprint_array_end();
 		}
@@ -384,11 +423,11 @@ decode_rta_multipath(struct tcb *const tcp,
 		if (is_array)
 			tprint_object_end();
 
-		if (RTNH_ALIGN(rtnh_len) >= left)
+		if (!next)
 			break;
 
-		cur += RTNH_ALIGN(rtnh_len);
-		left -= RTNH_ALIGN(rtnh_len);
+		cur += step;
+		left -= step;
 	}
 
 	if (is_array)

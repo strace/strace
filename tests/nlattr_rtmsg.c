@@ -134,15 +134,9 @@ test_route_expiry(int fd, void *nlh0, unsigned int hdrlen)
 	char multipath[RTNH_ALIGN(sizeof(struct rtnexthop)) + NLA_HDRLEN
 		       + sizeof(lifetime)] = { 0 };
 	const struct rtnexthop nh = { .rtnh_len = sizeof(multipath) };
-	const struct nlattr expires = {
-		.nla_type = RTA_EXPIRES,
-		.nla_len = NLA_HDRLEN + sizeof(ticks),
-	};
 	const unsigned int nh_len = RTNH_ALIGN(sizeof(nh));
 
-	/* Only the child attribute, not its enclosing nexthop, is clipped. */
 	memcpy(multipath, &nh, sizeof(nh));
-	memcpy(multipath + nh_len, &expires, sizeof(expires));
 	memcpy(multipath + nh_len + NLA_HDRLEN, &lifetime, sizeof(lifetime));
 
 	route_family = AF_INET6;
@@ -165,15 +159,27 @@ test_route_expiry(int fd, void *nlh0, unsigned int hdrlen)
 				RTA_EXPIRES, "RTA_EXPIRES", 8, sizeof(lifetime),
 				&lifetime, sizeof(lifetime),
 				print_quoted_hex(&lifetime, sizeof(lifetime)));
-		TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry,
-			    print_route_expiry, RTA_MULTIPATH,
-			    sizeof(multipath), multipath, sizeof(multipath),
-			    printf("[{rtnh_len=%u, rtnh_flags=0, rtnh_hops=0"
-				   ", rtnh_ifindex=0}"
-				   ", [{nla_len=%u, nla_type=RTA_EXPIRES}, ",
-				   nh.rtnh_len, expires.nla_len);
-			    print_quoted_hex(&lifetime, sizeof(lifetime));
-			    printf("]]"));
+		/* Neither a complete nor a clipped nexthop expiry is typed. */
+		for (unsigned int size = sizeof(lifetime);
+		     size <= sizeof(ticks);
+		     size += sizeof(lifetime)) {
+			const struct nlattr expires = {
+				.nla_type = RTA_EXPIRES,
+				.nla_len = NLA_HDRLEN + size,
+			};
+			memcpy(multipath + nh_len, &expires, sizeof(expires));
+			TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry,
+				    print_route_expiry, RTA_MULTIPATH,
+				    sizeof(multipath), multipath,
+				    sizeof(multipath),
+				    printf("[{rtnh_len=%u, rtnh_flags=0"
+					   ", rtnh_hops=0, rtnh_ifindex=0}, "
+					   "[{nla_len=%u, nla_type=RTA_EXPIRES"
+					   "}, ", nh.rtnh_len, expires.nla_len);
+				    print_quoted_hex(&lifetime,
+						     sizeof(lifetime));
+				    printf("]]"));
+		}
 	}
 
 	route_msg_type = requests[0];
@@ -261,6 +267,126 @@ test_multicast_route_addrs(int fd, void *nlh0, unsigned int hdrlen)
 	}
 }
 
+static void
+test_multipath_tail(int fd, void *nlh0, unsigned int hdrlen)
+{
+	static const char decoded[] =
+		"{rtnh_len=%u, rtnh_flags=0, rtnh_hops=0, rtnh_ifindex=0}";
+	static const struct rtnexthop records[] = {
+		{ .rtnh_len = sizeof(struct rtnexthop) }, { .rtnh_len = 0 },
+		{ .rtnh_len = sizeof(struct rtnexthop), .rtnh_hops = 7 },
+	};
+	const size_t short_len = sizeof(records[0]) + 1;
+
+	/* Leave the next header readable, but outside the declared payload. */
+	TEST_NLATTR_EX_(fd, nlh0, hdrlen, init_rtmsg, print_rtmsg,
+			RTA_MULTIPATH, "RTA_MULTIPATH", short_len,
+			short_len, records, sizeof(records),
+			printf("[");
+			printf(decoded, records[0].rtnh_len);
+			printf(", \"\\x00\"]"));
+	TEST_NLATTR(fd, nlh0, hdrlen, init_rtmsg, print_rtmsg,
+		    RTA_MULTIPATH, sizeof(records), records, short_len,
+		    printf("[");
+		    printf(decoded, records[0].rtnh_len);
+		    printf(", ... /* %p */]",
+			   RTA_DATA(TEST_NLATTR_nla) + sizeof(records[0])));
+	TEST_NLATTR(fd, nlh0, hdrlen, init_rtmsg, print_rtmsg,
+		    RTA_MULTIPATH, sizeof(records), records, sizeof(records),
+		    printf("[");
+		    printf(decoded, records[0].rtnh_len);
+		    printf(", [");
+		    printf(decoded, records[1].rtnh_len);
+		    printf(", ");
+		    print_quoted_hex(&records[2], sizeof(records[2]));
+		    printf("]]"));
+
+	static const struct {
+		struct rtnexthop nh;
+		struct nlattr attr;
+		uint32_t priority;
+	} overlong = {
+		.nh = { .rtnh_len = 2 * sizeof(overlong) },
+		.attr = {
+			.nla_len = NLA_HDRLEN + sizeof(overlong.priority),
+			.nla_type = RTA_PRIORITY,
+		},
+		.priority = 42,
+	};
+	const char *overlong_data =
+		(const char *) &overlong + sizeof(overlong.nh);
+	TEST_NLATTR(fd, nlh0, hdrlen, init_rtmsg, print_rtmsg,
+		    RTA_MULTIPATH, sizeof(overlong), &overlong,
+		    sizeof(overlong),
+		    printf("[");
+		    printf(decoded, overlong.nh.rtnh_len);
+		    printf(", ");
+		    print_quoted_hex(overlong_data,
+				     sizeof(overlong) - sizeof(overlong.nh));
+		    printf("]"));
+
+	static const struct {
+		struct rtnexthop nh;
+		struct nlattr attr;
+		struct rtnexthop inner;
+	} nested = {
+		.nh = { .rtnh_len = sizeof(nested) },
+		.attr = {
+			.nla_len = NLA_HDRLEN + sizeof(nested.inner),
+			.nla_type = RTA_MULTIPATH,
+		},
+		.inner = { .rtnh_len = sizeof(nested.inner) },
+	};
+	TEST_NLATTR(fd, nlh0, hdrlen, init_rtmsg, print_rtmsg,
+		    RTA_MULTIPATH, sizeof(nested), &nested, sizeof(nested),
+		    printf("[");
+		    printf(decoded, nested.nh.rtnh_len);
+		    printf(", [{nla_len=%u, nla_type=RTA_MULTIPATH}, ",
+			   nested.attr.nla_len);
+		    print_quoted_hex(&nested.inner, sizeof(nested.inner));
+		    printf("]]"));
+
+	static const struct {
+		struct rtnexthop nh;
+		struct nlattr attr;
+		unsigned char addr[4];
+	} mroute_nh = {
+		.nh = { .rtnh_len = sizeof(mroute_nh) },
+		.attr = {
+			.nla_len = NLA_HDRLEN + sizeof(mroute_nh.addr),
+			.nla_type = RTA_DST,
+		},
+		.addr = { 239, 1, 2, 3 },
+	};
+	route_msg_type = (struct strval32) { ARG_STR(RTM_NEWROUTE) };
+	route_request = false;
+	route_family = RTNL_FAMILY_IPMR;
+	route_type = RTN_MULTICAST;
+	TEST_NLATTR(fd, nlh0, hdrlen, init_route_expiry, print_route_expiry,
+		    RTA_MULTIPATH, sizeof(mroute_nh), &mroute_nh,
+		    sizeof(mroute_nh),
+		    printf("[");
+		    printf(decoded, mroute_nh.nh.rtnh_len);
+		    printf(", [{nla_len=%u, nla_type=RTA_DST}, ",
+			   mroute_nh.attr.nla_len);
+		    print_quoted_hex(mroute_nh.addr, sizeof(mroute_nh.addr));
+		    printf("]]"));
+
+	struct rtnexthop many[DEFAULT_STRLEN + 1] = { 0 };
+	for (size_t i = 0; i < ARRAY_SIZE(many); ++i)
+		many[i].rtnh_len = sizeof(many[i]);
+	void *long_msg = midtail_alloc(NLMSG_SPACE(hdrlen),
+				       NLA_HDRLEN + sizeof(many));
+	TEST_NLATTR(fd, long_msg, hdrlen, init_rtmsg, print_rtmsg,
+		    RTA_MULTIPATH, sizeof(many), many, sizeof(many),
+		    printf("[");
+		    for (unsigned int i = 0; i < DEFAULT_STRLEN; ++i) {
+			    printf(decoded, many[i].rtnh_len);
+			    printf(", ");
+		    }
+		    printf("...]"));
+}
+
 int
 main(void)
 {
@@ -278,6 +404,7 @@ main(void)
 
 	test_route_expiry(fd, nlh0, hdrlen);
 	test_multicast_route_addrs(fd, nlh0, hdrlen);
+	test_multipath_tail(fd, nlh0, hdrlen);
 	static const uint16_t port = BE16(0x1234);
 	TEST_NLATTR_OBJECT(fd, nlh0, hdrlen, init_rtmsg_inet, print_rtmsg_inet,
 			   RTA_SPORT, pattern, port, printf("htons(4660)"));
@@ -383,9 +510,9 @@ main(void)
 	TEST_NLATTR_OBJECT(fd, nlh0, hdrlen,
 			   init_rtmsg, print_rtmsg,
 			   RTA_MULTIPATH, pattern, nh,
-			   printf("[{rtnh_len=%u, rtnh_flags=RTNH_F_DEAD"
+			   printf("{rtnh_len=%u, rtnh_flags=RTNH_F_DEAD"
 				  ", rtnh_hops=%u"
-				  ", rtnh_ifindex=" IFINDEX_LO_STR "}]",
+				  ", rtnh_ifindex=" IFINDEX_LO_STR "}",
 				  nh.rtnh_len, nh.rtnh_hops));
 
 	char buf[RTNH_ALIGN(sizeof(nh)) + sizeof(nla)];

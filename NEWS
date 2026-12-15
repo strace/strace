@@ -44,6 +44,7 @@ Noteworthy changes in release ?.? (????-??-??)
     namespace translation.
   * Corrected decoding of lookup ports, expiry values, and multicast
     source and destination addresses in Netlink route messages.
+  * Fixed decoding of malformed Netlink multipath routes.
   * Corrected decoding of link namespace IDs and routing protocol names
     in Netlink neighbor messages.
   * Corrected decoding of pacing horizons, nexthop packet counters, and
