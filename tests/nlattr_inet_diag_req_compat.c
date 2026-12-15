@@ -14,6 +14,8 @@
 #include <arpa/inet.h>
 #include <net/if.h>
 #include <netinet/tcp.h>
+#define TEST_NLATTR_MSG_FLAGS (MSG_OOB | MSG_DONTWAIT)
+#define TEST_NLATTR_MSG_FLAGS_STR "MSG_OOB|MSG_DONTWAIT"
 #include "test_nlattr.h"
 #include <linux/inet_diag.h>
 #include <linux/rtnetlink.h>
@@ -79,6 +81,13 @@ main(void)
 		     INET_DIAG_REQ_PROTOCOL + 1, nla_type_str,
 		     4, pattern, 4,
 		     print_quoted_hex(pattern, 4));
+
+	static const struct inet_diag_bc_op nop = {
+		.code = INET_DIAG_BC_NOP, .yes = sizeof(nop),
+	};
+	TEST_NLATTR(fd, nlh0, hdrlen, init_inet_diag_req, print_inet_diag_req,
+		    INET_DIAG_REQ_BYTECODE, sizeof(nop), &nop, sizeof(nop),
+		    printf("{code=INET_DIAG_BC_NOP, yes=4, no=0}"));
 
 	puts("+++ exited with 0 +++");
 	return 0;

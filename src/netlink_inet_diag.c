@@ -65,10 +65,6 @@ decode_inet_diag_hostcond(struct tcb *const tcp,
 {
 	struct inet_diag_hostcond cond;
 
-	if (len < sizeof(cond)) {
-		printstr_ex(tcp, addr, len, QUOTE_FORCE_HEX);
-		return;
-	}
 	if (umove_or_printaddr(tcp, addr, &cond))
 		return;
 
@@ -102,14 +98,11 @@ print_inet_diag_bc_op(const struct inet_diag_bc_op *const op)
 
 static void
 decode_inet_diag_markcond(struct tcb *const tcp,
-			  const kernel_ulong_t addr,
-			  const unsigned int len)
+			  const kernel_ulong_t addr)
 {
 	struct inet_diag_markcond markcond;
 
-	if (len < sizeof(markcond))
-		printstr_ex(tcp, addr, len, QUOTE_FORCE_HEX);
-	else if (!umove_or_printaddr(tcp, addr, &markcond)) {
+	if (!umove_or_printaddr(tcp, addr, &markcond)) {
 		tprint_struct_begin();
 		PRINT_FIELD_U(markcond, mark);
 		tprint_struct_next();
@@ -132,26 +125,48 @@ decode_bytecode_data(struct tcb *const tcp,
 	case INET_DIAG_BC_DEV_COND: {
 		uint32_t ifindex;
 
-		if (len < sizeof(ifindex))
-			printstr_ex(tcp, addr, len, QUOTE_FORCE_HEX);
-		else if (!umove_or_printaddr(tcp, addr, &ifindex))
+		if (!umove_or_printaddr(tcp, addr, &ifindex))
 			print_ifindex(ifindex);
 		break;
 	}
 	case INET_DIAG_BC_S_GE:
 	case INET_DIAG_BC_S_LE:
+	case INET_DIAG_BC_S_EQ:
 	case INET_DIAG_BC_D_GE:
-	case INET_DIAG_BC_D_LE: {
+	case INET_DIAG_BC_D_LE:
+	case INET_DIAG_BC_D_EQ: {
+		/* The executor reads the port from op[1].no. */
 		struct inet_diag_bc_op op;
 
-		if (len < sizeof(op))
-			printstr_ex(tcp, addr, len, QUOTE_FORCE_HEX);
-		else if (!umove_or_printaddr(tcp, addr, &op))
-			print_inet_diag_bc_op(&op);
+		if (umove_or_printaddr(tcp, addr, &op))
+			break;
+		if (op.code || op.yes) {
+			/* Keep nonzero unused bytes without treating them as
+			 * an opcode or branch offset.
+			 */
+			const struct {
+				uint16_t port;
+				uint8_t unused[2];
+			} operand = {
+				.port = op.no,
+				.unused = { op.code, op.yes },
+			};
+
+			tprint_struct_begin();
+			PRINT_FIELD_U(operand, port);
+			tprint_struct_next();
+			PRINT_FIELD_HEX_ARRAY(operand, unused);
+			tprint_struct_end();
+		} else {
+			PRINT_VAL_U(op.no);
+		}
 		break;
 	}
 	case INET_DIAG_BC_MARK_COND:
-		decode_inet_diag_markcond(tcp, addr, len);
+		decode_inet_diag_markcond(tcp, addr);
+		break;
+	case INET_DIAG_BC_CGROUP_COND:
+		decode_nla_u64(tcp, addr, len, NULL);
 		break;
 	case INET_DIAG_BC_AUTO:
 	case INET_DIAG_BC_JMP:
@@ -163,9 +178,71 @@ decode_bytecode_data(struct tcb *const tcp,
 }
 
 static bool
+inet_diag_bc_span_valid(struct tcb *tcp, kernel_ulong_t addr,
+			unsigned int len, const struct inet_diag_bc_op *op,
+			unsigned int *min_operand_len)
+{
+	if (op->yes < sizeof(*op) || op->yes > len || (op->yes & 3)
+	    || addr + op->yes <= addr)
+		return false;
+
+	/* As in inet_diag_bc_audit(), yes must span the entire operand. */
+	const unsigned int operand_len = op->yes - sizeof(*op);
+	switch (op->code) {
+	case INET_DIAG_BC_S_GE:
+	case INET_DIAG_BC_S_LE:
+	case INET_DIAG_BC_S_EQ:
+	case INET_DIAG_BC_D_GE:
+	case INET_DIAG_BC_D_LE:
+	case INET_DIAG_BC_D_EQ:
+		*min_operand_len = sizeof(*op);
+		break;
+	case INET_DIAG_BC_DEV_COND:
+		*min_operand_len = sizeof(uint32_t);
+		break;
+	case INET_DIAG_BC_MARK_COND:
+		*min_operand_len = sizeof(struct inet_diag_markcond);
+		break;
+	case INET_DIAG_BC_CGROUP_COND:
+		*min_operand_len = sizeof(uint64_t);
+		break;
+	case INET_DIAG_BC_S_COND:
+	case INET_DIAG_BC_D_COND: {
+		const size_t fixed_len = sizeof(struct inet_diag_hostcond);
+		uint8_t family;
+
+		if (operand_len < fixed_len
+		    || umove(tcp, addr + sizeof(*op)
+				  + offsetof(struct inet_diag_hostcond, family),
+			     &family))
+			return false;
+		switch (family) {
+		case AF_UNSPEC:
+			*min_operand_len = fixed_len;
+			break;
+		case AF_INET:
+			*min_operand_len = fixed_len + sizeof(struct in_addr);
+			break;
+		case AF_INET6:
+			*min_operand_len = fixed_len + sizeof(struct in6_addr);
+			break;
+		default:
+			return false;
+		}
+		break;
+	}
+	default:
+		*min_operand_len = 0;
+		break;
+	}
+
+	return operand_len >= *min_operand_len;
+}
+
+static bool
 decode_inet_diag_bc_op(struct tcb *const tcp,
-		       const kernel_ulong_t addr,
-		       const unsigned int len,
+		       kernel_ulong_t addr,
+		       unsigned int len,
 		       const void *const opaque_data)
 {
 	struct inet_diag_bc_op op;
@@ -175,13 +252,74 @@ decode_inet_diag_bc_op(struct tcb *const tcp,
 	if (umove_or_printaddr(tcp, addr, &op))
 		return true;
 
-	print_inet_diag_bc_op(&op);
+	unsigned int min_operand_len;
+	bool valid_span = inet_diag_bc_span_valid(tcp, addr, len, &op,
+						 &min_operand_len);
+	const bool array = valid_span && op.yes < len;
+	if (array)
+		tprint_array_begin();
+	unsigned int i = 0;
+	while (len) {
+		if (i) {
+			tprint_array_next();
+			if (sequence_truncation_needed(tcp, i + 1)) {
+				tprint_more_data_follows();
+				break;
+			}
+			if (len < sizeof(op)) {
+				tprint_object_begin();
+				printstr_ex(tcp, addr, len, QUOTE_FORCE_HEX);
+				tprint_object_end();
+				break;
+			}
+			if (!tfetch_obj(tcp, addr, &op)) {
+				tprint_array_element_fetch_failed(addr);
+				break;
+			}
+			valid_span =
+				inet_diag_bc_span_valid(tcp, addr, len, &op,
+							&min_operand_len);
+		}
+		if (array)
+			tprint_object_begin();
+		++i;
 
-	if (len > sizeof(op)) {
-		tprint_array_element_next();
-		decode_bytecode_data(tcp, addr + sizeof(op),
-				     len - sizeof(op), op.code);
+		const unsigned int size = valid_span ? op.yes : len;
+		const bool has_operand = size > sizeof(op);
+		if (array && has_operand) {
+			tprint_array_begin();
+			tprint_object_begin();
+		}
+		print_inet_diag_bc_op(&op);
+		if (has_operand) {
+			tprint_array_element_next();
+			const unsigned int operand_size = size - sizeof(op);
+			/*
+			 * A host condition need not have four-byte C alignment
+			 * (e.g. on m68k), but its instruction span always does.
+			 * Leave alignment padding out of the decoded operand.
+			 */
+			if (valid_span
+			    && operand_size == NLA_ALIGN(min_operand_len))
+				decode_bytecode_data(tcp, addr + sizeof(op),
+						     min_operand_len, op.code);
+			else
+				printstr_ex(tcp, addr + sizeof(op),
+					    operand_size, QUOTE_FORCE_HEX);
+		}
+		if (array && has_operand) {
+			tprint_object_end();
+			tprint_array_end();
+		}
+		if (array)
+			tprint_object_end();
+		if (!valid_span)
+			break;
+		addr += size;
+		len -= size;
 	}
+	if (array)
+		tprint_array_end();
 
 	return true;
 }
