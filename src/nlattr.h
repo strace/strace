@@ -35,6 +35,30 @@ struct ifla_linkinfo_ctx {
 typedef bool (*nla_decoder_t)(struct tcb *, kernel_ulong_t addr,
 			      unsigned int len, const void *opaque_data);
 
+struct nlattr;
+
+struct nla_scan {
+	kernel_ulong_t addr;
+	unsigned int len;
+	unsigned int count;
+};
+
+enum nla_scan_result {
+	NLA_SCAN_ATTR,
+	NLA_SCAN_END,
+	NLA_SCAN_TAIL,
+	NLA_SCAN_UNREADABLE,
+	NLA_SCAN_LIMIT,
+};
+
+/*
+ * Look ahead without printing, with a fixed attribute budget independent of
+ * output abbreviation.  Only NLA_SCAN_ATTR advances the cursor and sets
+ * the payload address.
+ */
+extern enum nla_scan_result next_nlattr(struct tcb *, struct nla_scan *,
+				      struct nlattr *, kernel_ulong_t *);
+
 /*
  * Like decode_nlattr(), but hex-dump a clipped payload rather than decoding
  * it if its masked attribute type is listed in complete_types.

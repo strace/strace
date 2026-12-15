@@ -21,6 +21,38 @@
 #include "xlat/nl_policy_byte_order.h"
 #include "xlat/nl_policy_type_attr.h"
 
+enum nla_scan_result
+next_nlattr(struct tcb *tcp, struct nla_scan *scan, struct nlattr *nla,
+	    kernel_ulong_t *payload)
+{
+	if (!scan->len)
+		return NLA_SCAN_END;
+	if (scan->len < NLA_HDRLEN)
+		return NLA_SCAN_TAIL;
+
+	/* Bound the extra scan independently of output abbreviation. */
+	if (scan->count >= 256)
+		return NLA_SCAN_LIMIT;
+
+	const kernel_ulong_t addr = scan->addr;
+	if (addr + NLA_HDRLEN < addr || umove(tcp, addr, nla))
+		return NLA_SCAN_UNREADABLE;
+	if (nla->nla_len < NLA_HDRLEN || nla->nla_len > scan->len)
+		return NLA_SCAN_TAIL;
+
+	/* A final attribute need not have all of its alignment padding. */
+	const unsigned int aligned_len = NLA_ALIGN(nla->nla_len);
+	const unsigned int step = MIN(aligned_len, scan->len);
+	if (addr + step < addr)
+		return NLA_SCAN_UNREADABLE;
+
+	*payload = addr + NLA_HDRLEN;
+	scan->addr += step;
+	scan->len -= step;
+	++scan->count;
+	return NLA_SCAN_ATTR;
+}
+
 static bool
 fetch_nlattr(struct tcb *const tcp, struct nlattr *const nlattr,
 	     const kernel_ulong_t addr, const unsigned int len,

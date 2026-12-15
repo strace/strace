@@ -606,6 +606,19 @@ make a payload incomplete. Keep width checks in the decoder to reject
 complete payloads of unsupported sizes. For a nested attribute, opt in
 at the level where its own header is decoded, not at the parent level.
 
+### Looking Ahead Before Printing Attributes
+
+Use `next_nlattr()` when a field depends on an attribute that might
+appear later. It scans attribute headers without printing, with a
+fixed budget independent of output abbreviation. An attribute's
+declared payload must fit in the sequence, but the caller still needs
+to fetch any payload it uses.
+
+Distinguish a malformed tail (`NLA_SCAN_TAIL`) from a clean end
+(`NLA_SCAN_END`). The caller can accept a malformed tail if its
+protocol ignores one; a read failure or exhausted budget does not
+establish what a later attribute contains.
+
 ### Writing Custom Attribute Decoders
 
 **nla_decoder_t signature:**
