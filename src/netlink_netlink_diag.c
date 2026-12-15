@@ -8,6 +8,10 @@
  */
 
 #include "defs.h"
+#if SIZEOF_KERNEL_LONG_T == 4
+# include "kallsyms.h"
+# include "largefile_wrappers.h"
+#endif
 #include "netlink.h"
 #include "netlink_sock_diag.h"
 #include "nlattr.h"
@@ -54,22 +58,23 @@ DECL_NETLINK_DIAG_DECODER(decode_netlink_diag_req)
 	tprint_struct_end();
 }
 
-static bool
-print_group(struct tcb *const tcp,
-	    void *const elem_buf,
-	    const size_t elem_size,
-	    void *const opaque_data)
+#if SIZEOF_KERNEL_LONG_T == 4
+static unsigned int
+netlink_diag_group_wordsize(void)
 {
-	if (elem_size < sizeof(kernel_ulong_t)) {
-		unsigned int val = *(unsigned int *) elem_buf;
-		PRINT_VAL_0X(val);
-	} else {
-		kernel_ulong_t val = *(kernel_ulong_t *) elem_buf;
-		PRINT_VAL_0X(val);
+	/* A 32-bit tracer can run on a 64-bit kernel. */
+	static bool probed;
+	static unsigned int wordsize;
+	if (!probed) {
+		FILE *fp = fopen_stream("/proc/kallsyms", "r");
+		wordsize = read_kallsyms_wordsize(fp);
+		if (fp)
+			fclose(fp);
+		probed = true;
 	}
-
-	return true;
+	return wordsize;
 }
+#endif
 
 static bool
 decode_netlink_diag_groups(struct tcb *const tcp,
@@ -77,14 +82,60 @@ decode_netlink_diag_groups(struct tcb *const tcp,
 			   const unsigned int len,
 			   const void *const opaque_data)
 {
-	kernel_ulong_t buf;
-	const size_t nmemb = len / current_wordsize;
-
-	if (!nmemb)
+	/*
+	 * Linux copies out an array of native kernel unsigned longs.
+	 * Bit zero denotes multicast group 1.
+	 * Even on little-endian systems, use the kernel's word size to
+	 * reject fractional words and avoid decoding partially read words.
+	 */
+#if SIZEOF_KERNEL_LONG_T == 4
+	const unsigned int wire_wordsize = netlink_diag_group_wordsize();
+#else
+	const unsigned int wire_wordsize = SIZEOF_KERNEL_LONG_T;
+#endif
+	if (!len || !wire_wordsize || len % wire_wordsize)
 		return false;
 
-	print_array(tcp, addr, nmemb, &buf, current_wordsize,
-		    tfetch_mem, print_group, 0);
+	if (addr + len <= addr) {
+		printaddr(addr);
+		return true;
+	}
+
+	uint8_t word[sizeof(uint64_t)];
+	unsigned int count = 0;
+	for (unsigned int offset = 0; offset < len; offset += wire_wordsize) {
+		const kernel_ulong_t word_addr = addr + offset;
+		if (!tfetch_mem(tcp, word_addr, wire_wordsize, word)) {
+			if (!offset) {
+				printaddr(word_addr);
+				return true;
+			}
+			if (count)
+				tprint_bitset_next();
+			tprint_array_element_fetch_failed(word_addr);
+			break;
+		}
+
+		if (!offset)
+			tprint_bitset_begin();
+
+		int bit = -1;
+
+		while ((bit = next_set_bit_with_wordsize(word, bit + 1,
+							wire_wordsize * 8,
+							wire_wordsize)) >= 0) {
+			if (count)
+				tprint_bitset_next();
+			if (sequence_truncation_needed(tcp, ++count)) {
+				tprint_more_data_follows();
+				goto out;
+			}
+			/* Bit 0 in the bitmap is multicast group 1. */
+			PRINT_VAL_U(offset * 8 + bit + 1);
+		}
+	}
+out:
+	tprint_bitset_end();
 
 	return true;
 }
@@ -181,10 +232,15 @@ DECL_NETLINK_DIAG_DECODER(decode_netlink_diag_msg)
 
 	offset = NLMSG_ALIGN(sizeof(msg));
 	if (decode_nla && len > offset) {
+		static const unsigned int complete_types[] = {
+			NETLINK_DIAG_GROUPS,
+		};
+
 		tprint_array_element_next();
-		decode_nlattr(tcp, addr + offset, len - offset,
-			      netlink_diag_attrs, "NETLINK_DIAG_???",
-			      netlink_diag_msg_nla_decoders,
-			      ARRAY_SIZE(netlink_diag_msg_nla_decoders), NULL);
+		decode_nlattr_with_complete_types(
+			tcp, addr + offset, len - offset,
+			netlink_diag_attrs, "NETLINK_DIAG_???",
+			ARRSZ_PAIR(netlink_diag_msg_nla_decoders),
+			NULL, ARRSZ_PAIR(complete_types));
 	}
 }

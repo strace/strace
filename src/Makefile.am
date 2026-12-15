@@ -204,6 +204,7 @@ libstrace_a_SOURCES =	\
 	kernel_types.h	\
 	kernel_v4l2_types.h \
 	kexec.c		\
+	kallsyms.h	\
 	keyctl.c	\
 	keyctl_kdf_params.h \
 	kill_save_errno.h \

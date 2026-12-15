@@ -289,6 +289,7 @@ check_PROGRAMS = $(PURE_EXECUTABLES) \
 	landlock_create_ruleset-success-y \
 	link-P \
 	list_sigaction_signum \
+	kallsyms_test \
 	localtime \
 	looping_threads \
 	memfd_secret-success \
@@ -570,6 +571,10 @@ dyxlat_test_SOURCES = dyxlat_test.c dyxlat_for_tests.c
 dyxlat_test_CPPFLAGS = $(AM_CPPFLAGS) $(CODE_COVERAGE_CPPFLAGS)
 dyxlat_test_CFLAGS = $(AM_CFLAGS) $(CODE_COVERAGE_CFLAGS)
 dyxlat_test_LDADD = $(LDADD) $(CODE_COVERAGE_LIBS)
+
+kallsyms_test_CPPFLAGS = $(AM_CPPFLAGS) $(CODE_COVERAGE_CPPFLAGS)
+kallsyms_test_CFLAGS = $(AM_CFLAGS) $(CODE_COVERAGE_CFLAGS)
+kallsyms_test_LDADD = $(LDADD) $(CODE_COVERAGE_LIBS)
 
 trie_test_SOURCES = trie_test.c trie_for_tests.c
 trie_test_CPPFLAGS = $(AM_CPPFLAGS) $(CODE_COVERAGE_CPPFLAGS)
