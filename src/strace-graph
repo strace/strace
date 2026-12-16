@@ -22,10 +22,12 @@ my $floatform;
 
 # Scales for strace slowdown.  Make configurable!
 my $scale_factor = 3.5;
+# Active TIDs, including hidden workers, mapped to their process lifetime.
 my %running_fqname;
 
 while (<>) {
     my ($pid, $call, $args, $result, $time, $time_spent);
+    my $owner;
     chop;
     $floatform = 0;
 
@@ -43,8 +45,8 @@ while (<>) {
 	$floatform = 1;
     }
 
-    if (s/ <unfinished ...>$//) {
-	$unfinished{$pid} = $_;
+    if (s/ <unfinished \.\.\.>$//) {
+	$unfinished{$pid} = [$_, $running_fqname{$pid}];
 	next;
     }
 
@@ -53,8 +55,9 @@ while (<>) {
 	    print STDERR "$0: $ARGV: cannot find start of resumed call on line $.";
 	    next;
 	}
-	$_ = $unfinished{$pid} . $_;
-	delete $unfinished{$pid};
+	my $start;
+	($start, $owner) = @{delete $unfinished{$pid}};
+	$_ = $start . $_;
     }
 
     if (/^--- SIG(\S+) (.*) ---$/) {
@@ -64,25 +67,25 @@ while (<>) {
     }
 
     if (/^\+\+\+ killed by SIG\S+(?: \(core dumped\))? \+\+\+$/) {
-	finish_process($pid, $time);
+	finish_task($pid, $time);
 	next;
     }
 
     if (/^\+\+\+ exited with \d+ \+\+\+$/) {
-	finish_process($pid);
+	finish_task($pid, $time);
 	next;
     }
 
     ($call, $args, $result) = /(\S+)\((.*)\)\s+= (.*)$/;
-    if ($result =~ /^(.*) <([0-9.]*)>$/) {
-	($result, $time_spent) = ($1, $2);
-    }
     unless (defined $result) {
 	print STDERR "$0: $ARGV: $.: cannot parse line.\n";
 	next;
     }
+    if ($result =~ /^(.*) <([0-9.]*)>$/) {
+	($result, $time_spent) = ($1, $2);
+    }
 
-    handle_trace($pid, $call, $args, $result, $time);
+    handle_trace($pid, $call, $args, $result, $time, $owner);
 }
 
 display_trace();
@@ -197,6 +200,7 @@ my $depth = "";
 # fields:
 #    parent         parent's lifetime ID
 #    seq            clones, forks and execs for this lifetime, in order
+#    tasks          set of active TIDs
 
 #  filename and argv (from latest exec)
 #  basename (derived from filename)
@@ -212,6 +216,18 @@ my $root_fqname;
 # Keep its record here until the parent can attach it to the tree.
 my %unparented;
 
+sub register_task {
+    my ($tid, $owner) = @_;
+    $pr{$owner}{tasks}{$tid} = 1;
+    $running_fqname{$tid} = $owner;
+    # A worker can start a syscall before the creating clone returns.
+    # Fill in its owner, but never reassign a call from an older lifetime
+    # when the TID is reused.
+    if (exists $unfinished{$tid} and not defined $unfinished{$tid}[1]) {
+	$unfinished{$tid}[1] = $owner;
+    }
+}
+
 sub new_process {
     my ($pid, $time) = @_;
     my $fqname = ++$fqname_seq;
@@ -219,17 +235,58 @@ sub new_process {
 	name => defined $time ? "$pid-$time" : $pid,
 	start => $time,
 	seq => [],
+	tasks => {},
     };
+    register_task($pid, $fqname);
     return $fqname;
 }
 
+sub attach_thread {
+    my ($tid, $owner, $early) = @_;
+    my $group_exit = $pr{$owner}{group_exit};
+    if (not defined $early) {
+	register_task($tid, $owner) unless $group_exit;
+	return;
+    }
+
+    # The thread ran before the creating clone returned.  Keep its events
+    # even if it has already exited, but move only its still-live tasks.
+    for my $elem (@{$pr{$early}{seq}}) {
+	push @{$pr{$owner}{seq}}, $elem;
+	$pr{$elem->[1]}{parent} = $owner if $elem->[0] eq 'FORK';
+    }
+    # Even a retired TID can still report the result of a pending fork.
+    for my $pending (values %unfinished) {
+	$pending->[1] = $owner if ($pending->[1] // 0) == $early;
+    }
+    for my $other_tid (keys %{$pr{$early}{tasks}}) {
+	next if ($running_fqname{$other_tid} // 0) != $early;
+	if ($group_exit) {
+	    delete $running_fqname{$other_tid};
+	} else {
+	    register_task($other_tid, $owner);
+	}
+    }
+    # An early exit_group ends the real group, not just the provisional one.
+    if (not $group_exit and $pr{$early}{group_exit}) {
+	finish_group($owner, $pr{$early}{end});
+    }
+    delete $pr{$early};
+}
+
 sub handle_trace {
-    my ($pid, $call, $args, $result, $time) = @_;
-    my $pid_fqname = $running_fqname{$pid};
+    my ($pid, $call, $args, $result, $time, $owner) = @_;
+    my $active = $running_fqname{$pid};
+
+    # A syscall can resume after exit_group has retired its TID.  Keep
+    # real results with the original lifetime, but ignore canceled calls.
+    if (defined $owner and $owner != ($active // 0)) {
+	return if not exists $pr{$owner} or $result =~ /^\?(?:\s|$)/;
+    }
+    my $pid_fqname = $owner // $active;
 
     if (not defined $pid_fqname) {
 	$pid_fqname = new_process($pid, $time);
-	$running_fqname{$pid} = $pid_fqname;
 	if (defined $root_fqname) {
 	    $unparented{$pid} = $pid_fqname;
 	} else {
@@ -251,24 +308,44 @@ sub handle_trace {
 	return if $result !~ /^[1-9][0-9]*$/;
 
 	my $result_fqname = delete $unparented{$result};
+	if ($args =~ /\bCLONE_THREAD\b/) {
+	    attach_thread($result, $pid_fqname, $result_fqname);
+	    return;
+	}
 	if (not defined $result_fqname) {
 	    $result_fqname = new_process($result, $time);
-	    $running_fqname{$result} = $result_fqname;
 	}
 	push @{$pr{$pid_fqname}{seq}}, ['FORK', $result_fqname];
 	$pr{$result_fqname}{parent} = $pid_fqname;
-    } elsif ($call eq '_exit' || $call eq 'exit' || $call eq 'exit_group') {
-	# Quiet traces may omit the exit summary.
-	finish_process($pid, $time);
+    } elsif ($call eq 'exit_group') {
+	finish_group($pid_fqname, $time);
+    } elsif ($call eq '_exit' || $call eq 'exit') {
+	finish_task($pid, $time);
     }
 }
 
-sub finish_process {
+sub finish_task {
     my ($pid, $time) = @_;
     my $pid_fqname = delete $running_fqname{$pid};
     return if not defined $pid_fqname;
+
+    # The leader can exit while other threads are still running.
+    delete $pr{$pid_fqname}{tasks}{$pid};
     $pr{$pid_fqname}{end} = $time
-	if defined $time and not defined $pr{$pid_fqname}{end};
+	if defined $time and not keys %{$pr{$pid_fqname}{tasks}};
+}
+
+sub finish_group {
+    my ($fqname, $time) = @_;
+
+    # Quiet traces omit exit summaries.  Clear every TID now so that a
+    # child reusing one can run before its parent's fork returns.
+    for my $tid (keys %{$pr{$fqname}{tasks}}) {
+	delete $running_fqname{$tid} if ($running_fqname{$tid} // 0) == $fqname;
+    }
+    $pr{$fqname}{tasks} = {};
+    $pr{$fqname}{group_exit} = 1;
+    $pr{$fqname}{end} = $time if defined $time;
 }
 
 sub straight_seq {

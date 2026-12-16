@@ -121,3 +121,174 @@ for opt in '' -t -tt -ttt; do
 			dump_log_and_fail_with "strace-graph $q $opt: expected one child of fork-f: $(cat "$OUT")"
 	done
 done
+
+# A child forked by a worker thread is shown under the process that owns the
+# thread; the thread itself is not shown.
+for opt in '' -t; do
+	run_strace -f -q $opt ../fork-in-thread
+	perl -w "$graph" "$LOG" > "$OUT" 2> "$EXP" ||
+		fail_ "strace-graph $opt (thread) failed"
+	[ ! -s "$EXP" ] ||
+		dump_log_and_fail_with "strace-graph $opt (thread) printed warnings: $(cat "$EXP")"
+	grep -E -q "^ $pid_re fork-in-thread\(\.\./fork-in-thread\)$" "$OUT" ||
+		dump_log_and_fail_with "strace-graph $opt (thread): no fork-in-thread root: $(cat "$OUT")"
+	grep -E -q '^  `-- '"$pid_re fork-in-thread child$" "$OUT" &&
+		[ "$(wc -l < "$OUT")" = 2 ] ||
+		dump_log_and_fail_with "strace-graph $opt: expected the child of the thread under its process: $(cat "$OUT")"
+done
+
+# An early thread's forks survive its exit, but a later process reusing
+# its TID belongs to the process that forked it.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 clone(child_stack=NULL, flags=SIGCHLD) = 200
+200 execve("/bin/helper", ["helper"], 0x7ffc00000000 /* 1 vars */) = 0
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD <unfinished ...>
+101 clone(child_stack=NULL, flags=SIGCHLD) = 102
+102 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+101 exit(0) = ?
+101 +++ exited with 0 +++
+100 <... clone resumed>) = 101
+200 clone(child_stack=NULL, flags=SIGCHLD) = 101
+101 execve("/bin/true", ["true"], 0x7ffc00000000 /* 1 vars */) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 200 helper
+  |    `-- 101 true
+  `-- 102 first
+__EOF__
+check_graph "reused thread ID has the wrong owner"
+
+# A second thread created by an early thread can fork after the first
+# thread's events have been merged into the process that owns them both.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD <unfinished ...>
+101 clone(child_stack=0x2, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 102
+100 <... clone resumed>) = 101
+101 clone(child_stack=NULL, flags=SIGCHLD) = 104
+104 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+102 clone(child_stack=NULL, flags=SIGCHLD) = 103
+103 execve("/bin/true", ["true"], 0x7ffc00000000 /* 1 vars */) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 104 first
+  `-- 103 true
+__EOF__
+check_graph "missing child of an early nested thread"
+
+# With -qq, exit_group must retire the whole group without exit summaries.
+# A new child can reuse a worker TID and exec before vfork returns.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 clone(child_stack=NULL, flags=SIGCHLD) = 200
+200 execve("/bin/helper", ["helper"], 0x7ffc00000000 /* 1 vars */) = 0
+200 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 201
+200 clone(child_stack=0x2, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 202
+201 exit_group(0) = ?
+100 wait4(200, NULL, 0, NULL) = 200
+100 vfork( <unfinished ...>
+201 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+100 <... vfork resumed>) = 201
+100 vfork( <unfinished ...>
+202 execve("/bin/second", ["second"], 0x7ffc00000000 /* 1 vars */) = 0
+100 <... vfork resumed>) = 202
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 200 helper
+  +-- 201 first
+  `-- 202 second
+__EOF__
+check_graph "exit_group left stale thread IDs"
+
+# A worker can report the end of a pending syscall after exit_group.
+# That line must not become the beginning of the next TID's lifetime.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x1 /* 1 vars */) = 0
+100 10:00:01 clone(child_stack=NULL, flags=SIGCHLD) = 200
+200 10:00:01 execve("/bin/helper", ["helper"], 0x1 /* 1 vars */) = 0
+200 10:00:02 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 201
+201 10:00:03 pause( <unfinished ...>
+200 10:00:04 exit_group(0) = ?
+201 10:00:04 <... pause resumed>) = ?
+201 10:00:04 +++ exited with 0 +++
+200 10:00:04 +++ exited with 0 +++
+100 10:00:05 wait4(200, NULL, 0, NULL) = 200
+100 10:00:30 clone(child_stack=NULL, flags=SIGCHLD) = 201
+201 10:00:30 execve("/bin/true", ["true"], 0x1 /* 1 vars */) = 0
+201 10:00:30 exit_group(0) = ?
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100-36000 root
+  +-- [0] 200-36001 helper
+  `-- [0] 201-36030 true
+__EOF__
+check_graph "a syscall interrupted by exit_group tainted a reused TID"
+
+sed '/+++ exited with 0 +++/d' "$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+check_graph "a syscall interrupted by quiet exit_group tainted a reused TID"
+
+# A late fork result still belongs to the exiting group.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1 /* 1 vars */) = 0
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+101 clone(child_stack=NULL, flags=SIGCHLD <unfinished ...>
+100 exit_group(0) = ?
+101 <... clone resumed>) = 102
+102 execve("/bin/true", ["true"], 0x1 /* 1 vars */) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  `-- 102 true
+__EOF__
+check_graph "a late fork result was lost after exit_group"
+
+# The provisional group's tasks have all retired by the time it is
+# merged into the real group, but its pending fork can still succeed.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1 /* 1 vars */) = 0
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD <unfinished ...>
+101 clone(child_stack=0x2, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 102
+102 clone(child_stack=NULL, flags=SIGCHLD <unfinished ...>
+101 exit_group(0) = ?
+100 <... clone resumed>) = 101
+102 <... clone resumed>) = 103
+103 execve("/bin/true", ["true"], 0x1 /* 1 vars */) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  `-- 103 true
+__EOF__
+check_graph "merging a retired provisional group lost a late fork result"
+
+# The leader's exit does not stop the clock while a worker is still running.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 10:00:00 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+100 10:00:00 exit(0) = ?
+101 10:00:07 clone(child_stack=NULL, flags=SIGCHLD) = 102
+102 10:00:07 execve("/bin/true", ["true"], 0x7ffc00000000 /* 1 vars */) = 0
+102 10:00:07 exit_group(0) = ?
+101 10:00:08 exit_group(0) = ?
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ [2] 100-36000 root
+  `-- [0] 102-36007 true
+__EOF__
+check_graph "leader exit ended the process before exit_group"
+
+cat >> "$LOG" <<'__EOF__'
+101 10:00:08 +++ exited with 0 +++
+100 10:00:08 +++ exited with 0 +++
+__EOF__
+check_graph "exit summaries changed the process elapsed time"
+
+# Raw exit calls may terminate every task without an exit_group.
+sed 's/^101 \(.*\) exit_group(0)/101 \1 exit(0)/; /+++ exited with 0 +++/d' \
+	"$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+check_graph "last task exit did not end the process"
