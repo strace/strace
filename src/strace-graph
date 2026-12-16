@@ -63,15 +63,13 @@ while (<>) {
 	next;
     }
 
-    if (/^\+\+\+ killed by SIG(\S+)(?: \(core dumped\))? \+\+\+$/) {
-	# $pid received signal $1
-	handle_killed($pid, $time);
+    if (/^\+\+\+ killed by SIG\S+(?: \(core dumped\))? \+\+\+$/) {
+	finish_process($pid, $time);
 	next;
     }
 
-    if (/^\+\+\+ exited with (\d+) \+\+\+$/) {
-	# $pid exited $1
-	# currently we don't do anything with this
+    if (/^\+\+\+ exited with \d+ \+\+\+$/) {
+	finish_process($pid);
 	next;
     }
 
@@ -195,10 +193,10 @@ sub parseargs {
 
 my $depth = "";
 
-# process info, indexed by pid.
+# Process info, indexed by lifetime ID.
 # fields:
-#    parent         pid number
-#    seq            clones, forks and execs for this pid, in sequence  (array)
+#    parent         parent's lifetime ID
+#    seq            clones, forks and execs for this lifetime, in order
 
 #  filename and argv (from latest exec)
 #  basename (derived from filename)
@@ -206,16 +204,38 @@ my $depth = "";
 
 my %pr;
 
+# A PID can be reused even within one timestamp tick.  Only use the PID
+# and start time for display; give each lifetime its own internal ID.
+my $fqname_seq = 0;
+my $root_fqname;
+# A child can run and exit before the parent reports its fork result.
+# Keep its record here until the parent can attach it to the tree.
+my %unparented;
+
+sub new_process {
+    my ($pid, $time) = @_;
+    my $fqname = ++$fqname_seq;
+    $pr{$fqname} = {
+	name => defined $time ? "$pid-$time" : $pid,
+	start => $time,
+	seq => [],
+    };
+    return $fqname;
+}
+
 sub handle_trace {
     my ($pid, $call, $args, $result, $time) = @_;
-    my $pid_fqname = $pid . "-" . $time;
+    my $pid_fqname = $running_fqname{$pid};
 
-    if (defined $time and not defined $running_fqname{$pid}) {
-	$pr{$pid_fqname}{start} = $time;
+    if (not defined $pid_fqname) {
+	$pid_fqname = new_process($pid, $time);
 	$running_fqname{$pid} = $pid_fqname;
+	if (defined $root_fqname) {
+	    $unparented{$pid} = $pid_fqname;
+	} else {
+	    $root_fqname = $pid_fqname;
+	}
     }
-
-    $pid_fqname = $running_fqname{$pid};
 
     if ($call eq 'execve') {
 	return if $result ne '0';
@@ -225,34 +245,30 @@ sub handle_trace {
 	if ($basename ne $$argv[0]) {
 	    $$argv[0] = "$basename($$argv[0])";
 	}
-	my $seq = $pr{$pid_fqname}{seq};
-	$seq = [] if not defined $seq;
-
-	push @$seq, ['EXEC', $filename, $argv];
-
-	$pr{$pid_fqname}{seq} = $seq;
+	push @{$pr{$pid_fqname}{seq}}, ['EXEC', $filename, $argv];
     } elsif ($call eq 'fork' || $call eq 'vfork' ||
 	     $call eq 'clone' || $call eq 'clone3') {
 	return if $result !~ /^[1-9][0-9]*$/;
 
-	my $seq = $pr{$pid_fqname}{seq};
-	my $result_fqname= $result . "-" . $time;
-	$seq = [] if not defined $seq;
-	push @$seq, ['FORK', $result_fqname];
-	$pr{$pid_fqname}{seq} = $seq;
-	$pr{$result_fqname}{start} = $time;
+	my $result_fqname = delete $unparented{$result};
+	if (not defined $result_fqname) {
+	    $result_fqname = new_process($result, $time);
+	    $running_fqname{$result} = $result_fqname;
+	}
+	push @{$pr{$pid_fqname}{seq}}, ['FORK', $result_fqname];
 	$pr{$result_fqname}{parent} = $pid_fqname;
-	$pr{$result_fqname}{seq} = [];
-	$running_fqname{$result} = $result_fqname;
-    } elsif ($call eq '_exit' || $call eq 'exit_group') {
-	$pr{$running_fqname{$pid}}{end} = $time if defined $time and not defined $pr{$running_fqname{$pid}}{end};
-	delete $running_fqname{$pid};
+    } elsif ($call eq '_exit' || $call eq 'exit' || $call eq 'exit_group') {
+	# Quiet traces may omit the exit summary.
+	finish_process($pid, $time);
     }
 }
 
-sub handle_killed {
+sub finish_process {
     my ($pid, $time) = @_;
-    $pr{$pid}{end} = $time if defined $time and not defined $pr{$pid}{end};
+    my $pid_fqname = delete $running_fqname{$pid};
+    return if not defined $pid_fqname;
+    $pr{$pid_fqname}{end} = $time
+	if defined $time and not defined $pr{$pid_fqname}{end};
 }
 
 sub straight_seq {
@@ -286,6 +302,7 @@ sub first_exec {
 sub display_pid_trace {
     my ($pid, $lead) = @_;
     my $i = 0;
+    my $name = $pr{$pid}{name};
     my @seq = @{$pr{$pid}{seq}};
     my $elapsed;
 
@@ -308,10 +325,10 @@ sub display_pid_trace {
 	if ($$elem[0] eq 'EXEC') {
 	    my $argv = $$elem[2];
 	    if (defined $elapsed) {
-		print "$lead [$elapsed] $pid @$argv\n";
+		print "$lead [$elapsed] $name @$argv\n";
 		undef $elapsed;
 	    } else {
-		print "$lead $pid @$argv\n";
+		print "$lead $name @$argv\n";
 	    }
 	} elsif ($$elem[0] eq 'FORK') {
 	    if ($i == 1) {
@@ -337,7 +354,7 @@ sub display_pid_trace {
 sub display_trace {
     my ($startpid) = @_;
 
-    $startpid = (keys %pr)[0];
+    $startpid = $root_fqname;
     return if not defined $startpid;
     while ($pr{$startpid}{parent}) {
 	$startpid = $pr{$startpid}{parent};

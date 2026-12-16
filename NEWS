@@ -6,6 +6,12 @@ Noteworthy changes in release ?.? (????-??-??)
 * Bug fixes
   * Fixed strace-graph parsing of current strace output, including
     clone3 calls.
+  * Fixed strace-graph process trees for traces without timestamps and
+    for cases where PIDs are reused or a child appears before its
+    creation call returns. In timestamped traces, strace-graph now
+    reports elapsed time when only an exit summary records the
+    termination, and correctly handles signal deaths, including core
+    dumps.
   * Restored compile-time checks of BPF structure field layouts when
     building from a release tarball.
   * configure now requires GNU awk (gawk), even with --disable-mpers.

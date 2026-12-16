@@ -10,6 +10,7 @@
 . "${srcdir=.}/init.sh"
 
 check_prog perl
+check_prog grep
 
 graph="$srcdir/../src/strace-graph"
 
@@ -43,3 +44,80 @@ check_graph "wrong tree for resumed clone calls and failed forks"
 echo '101 +++ killed by SIGSEGV (core dumped) +++' > "$LOG"
 : > "$EXP"
 check_graph "core-dump summary was not recognized"
+
+# An early vfork child is attached even after it exits.  Reusing its PID
+# must not bring back the old process or overwrite its history.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 vfork( <unfinished ...>
+101 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+101 exit_group(0) = ?
+101 +++ exited with 0 +++
+100 <... vfork resumed>) = 101
+100 clone3({flags=0, exit_signal=SIGCHLD}, 88) = 101
+101 execve("/bin/second", ["second"], 0x7ffc00000000 /* 1 vars */) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 101 first
+  `-- 101 second
+__EOF__
+check_graph "wrong children for an early vfork and PID reuse"
+
+# Two lifetimes with identical labels must keep separate histories.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/sh", ["sh"], 0x7ffc00000000 /* 1 vars */) = 0
+100 10:00:00 clone(child_stack=NULL, flags=SIGCHLD) = 200
+200 10:00:00 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+200 10:00:00 exit_group(0) = ?
+200 10:00:00 +++ exited with 0 +++
+100 10:00:00 clone(child_stack=NULL, flags=SIGCHLD) = 200
+200 10:00:00 execve("/bin/second", ["second"], 0x7ffc00000000 /* 1 vars */) = 0
+200 10:00:00 exit_group(0) = ?
+200 10:00:00 +++ exited with 0 +++
+100 10:00:00 exit_group(0) = ?
+100 10:00:00 +++ exited with 0 +++
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ [0] 100-36000 sh
+  +-- [0] 200-36000 first
+  `-- [0] 200-36000 second
+__EOF__
+check_graph "a reused PID must not merge two processes"
+
+# The core-dump summary closes the active lifetime, not the next one that
+# reuses that PID.  Seven trace seconds yield two displayed seconds.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 10:00:01 clone(child_stack=NULL, flags=SIGCHLD) = 101
+101 10:00:01 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+101 10:00:08 +++ killed by SIGSEGV (core dumped) +++
+100 10:00:09 clone(child_stack=NULL, flags=SIGCHLD) = 101
+101 10:00:09 execve("/bin/second", ["second"], 0x7ffc00000000 /* 1 vars */) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100-36000 root
+  +-- [2] 101-36001 first
+  `-- 101-36009 second
+__EOF__
+check_graph "wrong elapsed time after a core dump"
+
+# The fixture re-execs itself, keeping the tracees in the test ABI
+# even when system binaries use a different ABI.
+pid_re='(\[[0-9.]+\] )?[0-9]+(-[0-9.]+)?'
+fork_f_re="$pid_re fork-f\(\.\./fork-f\)"
+for opt in '' -t -tt -ttt; do
+	for q in -q -qq; do
+		run_strace -f $q $opt ../fork-f > /dev/null
+		perl -w "$graph" "$LOG" > "$OUT" 2> "$EXP" ||
+			fail_ "strace-graph $q $opt failed"
+		[ ! -s "$EXP" ] ||
+			dump_log_and_fail_with "strace-graph $q $opt printed warnings: $(cat "$EXP")"
+		grep -E -q "^ $fork_f_re$" "$OUT" ||
+			dump_log_and_fail_with "strace-graph $q $opt: no fork-f root: $(cat "$OUT")"
+		# fork-f re-execs with an empty second argument.
+		grep -E -q '^  `-- '"$fork_f_re $" "$OUT" &&
+			[ "$(wc -l < "$OUT")" = 2 ] ||
+			dump_log_and_fail_with "strace-graph $q $opt: expected one child of fork-f: $(cat "$OUT")"
+	done
+done
