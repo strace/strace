@@ -43,3 +43,25 @@ for opt in '' -t; do
 		dump_log_and_fail_with "strace-graph $opt: expected the child of the thread under its process: $(cat "$OUT")"
 done
 
+# A pid reused within one timestamp second is still a different process.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/sh", ["sh"], 0x7ffc00000000 /* 1 vars */) = 0
+100 10:00:00 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f0000000a10) = 200
+200 10:00:00 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+200 10:00:00 exit_group(0)              = ?
+200 10:00:00 +++ exited with 0 +++
+100 10:00:00 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f0000000a10) = 200
+200 10:00:00 execve("/bin/second", ["second"], 0x7ffc00000000 /* 1 vars */) = 0
+200 10:00:00 exit_group(0)              = ?
+200 10:00:00 +++ exited with 0 +++
+100 10:00:00 exit_group(0)              = ?
+100 10:00:00 +++ exited with 0 +++
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ [0] 100-36000 sh
+  +-- [0] 200-36000 first
+  `-- [0] 200-36000 second
+__EOF__
+perl -w "$graph" "$LOG" > "$OUT" ||
+	fail_ "strace-graph (pid reuse) failed"
+match_diff "$OUT" "$EXP" "strace-graph: a reused pid must not merge two processes"

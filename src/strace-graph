@@ -210,17 +210,21 @@ my $depth = "";
 
 my %pr;
 
-# Name a process by its pid and start time, as pids can be reused.  Without
-# timestamps (strace run without -t) a counter keeps the names apart.
+# Every process lifetime gets its own key, as pids can be reused, even
+# within one timestamp.  The name shown is the pid and, with -t, the start
+# time.
 my $fqname_seq = 0;
 # The first process seen, the root of the tree.
 my $root_fqname;
 # Processes first seen in their own trace lines, before the fork-like call
 # that created them returned in the parent, indexed by pid.
 my %unparented;
-sub fqname {
+sub new_process {
     my ($pid, $time) = @_;
-    return $pid . "-" . (defined $time ? $time : "#" . ++$fqname_seq);
+    my $fqname = $pid . "-#" . ++$fqname_seq;
+    $pr{$fqname}{name} = defined $time ? "$pid-$time" : $pid;
+    $pr{$fqname}{start} = $time;
+    return $fqname;
 }
 
 sub handle_trace {
@@ -235,8 +239,7 @@ sub handle_trace {
 	}
     } else {
 	if (not defined $running_fqname{$pid}) {
-	    $pid_fqname = fqname($pid, $time);
-	    $pr{$pid_fqname}{start} = $time;
+	    $pid_fqname = new_process($pid, $time);
 	    $running_fqname{$pid} = $pid_fqname;
 	    if (defined $root_fqname) {
 		$unparented{$pid} = $pid_fqname;
@@ -289,8 +292,7 @@ sub handle_trace {
 	# in the parent.
 	my $result_fqname = delete $unparented{$result};
 	if (not defined $result_fqname) {
-	    $result_fqname = fqname($result, $time);
-	    $pr{$result_fqname}{start} = $time;
+	    $result_fqname = new_process($result, $time);
 	    $running_fqname{$result} = $result_fqname;
 	}
 	push @$seq, ['FORK', $result_fqname];
@@ -341,7 +343,7 @@ sub first_exec {
 sub display_pid_trace {
     my ($pid, $lead) = @_;
     my $i = 0;
-    (my $name = $pid) =~ s/-#\d+$//;
+    my $name = $pr{$pid}{name};
     my @seq = @{$pr{$pid}{seq} // []};
     my $elapsed;
 
