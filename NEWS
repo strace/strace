@@ -60,6 +60,7 @@ Noteworthy changes in release ?.? (????-??-??)
     attribute order.
   * Corrected address decoding in bridge MDB Netlink entries.
   * Corrected attribute decoding in bridge MDB Netlink requests.
+  * Corrected res_id decoding in nftables Netlink messages and batch headers.
   * Fixed a tracing failure during process termination caused by mistaking
     an unavailable signal-delivery-stop for a group-stop.
   * Fixed -yy PTY endpoint annotations for file descriptors belonging to another
