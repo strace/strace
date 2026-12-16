@@ -37,6 +37,7 @@ Noteworthy changes in release ?.? (????-??-??)
   * Updated lists of ioctl commands from Linux 7.4.
 
 * Bug fixes
+  * Fixed -r/--relative-timestamps computation in multi-tracee sessions: the relative timestamps are now tracked per tracee instead of being computed against a single global reference time.
   * Fixed decoding of Netlink messages split across multiple iovec buffers.
   * Fixed decoding of Netlink extended ACK attributes after a padded request.
   * Fixed a tracing failure during process termination caused by mistaking

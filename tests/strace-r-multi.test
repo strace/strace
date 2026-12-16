@@ -1,0 +1,43 @@
+#!/bin/sh
+#
+# Check that --relative-timestamps are tracked per tracee.
+#
+# Copyright (c) 2026 The strace developers.
+# All rights reserved.
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+. "${srcdir=.}/init.sh"
+
+# Two tracees write interleaved lines to a shared log.  The first
+# tracee chdir("")s, then sleeps for a second, then chdir(".")s.
+# The second tracee performs a burst of 100-millisecond nanosleeps,
+# so its lines appear between the first tracee's lines.  With a
+# single shared timestamps baseline (the buggy behaviour) the first
+# tracee's post-sleep lines get timestamps computed relative to the
+# second tracee's last line, i.e. about 0.1 seconds instead of
+# about 1.0 second.
+
+run_strace --relative-timestamps -f -echdir,nanosleep \
+../sleep-timing-r-multi 1 10
+
+# The first tracee is the process that performs chdir("").  Its
+# <... nanosleep resumed> line must be at least ~1 second after its
+# previous line (the nanosleep entry line), i.e. about 1.0, not
+# about 0.1 which a shared baseline would produce.
+parent=$(sed -n 's/^\([0-9][0-9]*\)[[:space:]].*chdir("").*$/\1/p' "$LOG" | head -n 1)
+[ -n "$parent" ] ||
+	dump_log_and_fail_with "no chdir(\"\") line in $LOG"
+
+val=$(sed -n "s/^$parent[[:space:]]*\([0-9][0-9.]*\)[[:space:]]*<\.\.\. nanosleep resumed.*/\1/p" "$LOG")
+[ -n "$val" ] ||
+	dump_log_and_fail_with "no <... nanosleep resumed> line in $LOG"
+
+check_prog gawk
+
+gawk -v v="$val" 'BEGIN {
+	if (v + 0 < 0.9) {
+		print "relative timestamp too small: " v > "/dev/stderr"
+		exit 1
+	}
+}' || dump_log_and_fail_with "relative timestamp $val too small in $LOG"
