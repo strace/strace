@@ -696,6 +696,8 @@ netlink_crypto	+netlink_sock_diag.test
 netlink_generic	+netlink_sock_diag.test
 netlink_kobject_uevent	+netlink_sock_diag.test
 netlink_netfilter	+netlink_sock_diag.test
+netlink_netfilter-Xraw	+netlink_sock_diag.test -Xraw
+netlink_netfilter-Xverbose	+netlink_sock_diag.test -Xverbose
 netlink_nlctrl	+netlink_sock_diag.test
 netlink_nlctrl_recv_ops	+netlink_sock_diag.test -e trace=recvmsg
 netlink_protocol	+netlink_sock_diag.test -e trace=sendto,sendmsg,recvmsg

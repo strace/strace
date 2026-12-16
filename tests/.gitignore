@@ -689,6 +689,8 @@ netlink_generic
 netlink_inet_diag
 netlink_kobject_uevent
 netlink_netfilter
+netlink_netfilter-Xraw
+netlink_netfilter-Xverbose
 netlink_netlink_diag
 netlink_nlctrl
 netlink_nlctrl_recv_ops
