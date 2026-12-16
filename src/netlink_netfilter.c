@@ -15,8 +15,13 @@
 #include <linux/netfilter/nfnetlink.h>
 
 #include "xlat/netfilter_versions.h"
+#include "xlat/nl_netfilter_batch_attrs.h"
 #include "xlat/nl_netfilter_msg_types.h"
 #include "xlat/nl_netfilter_subsys_ids.h"
+
+static const nla_decoder_t nfnl_batch_decoders[] = {
+	[NFNL_BATCH_GENID] = decode_nla_be32,
+};
 
 static void
 print_nfgenmsg_res_id(const uint16_t raw, const uint16_t type)
@@ -90,14 +95,20 @@ decode_netlink_netfilter(struct tcb *const tcp,
 		const size_t offset = NLMSG_ALIGN(sizeof(nfmsg));
 		if (len > offset) {
 			tprint_array_element_next();
-			if ((nlmsghdr->nlmsg_type >= NFNL_MSG_BATCH_BEGIN
-			     && nlmsghdr->nlmsg_type <= NFNL_MSG_BATCH_END)
-			    || nlmsghdr->nlmsg_type < NLMSG_MIN_TYPE)
+			if (nlmsghdr->nlmsg_type == NFNL_MSG_BATCH_BEGIN) {
+				decode_nlattr(tcp, addr + offset, len - offset,
+					      nl_netfilter_batch_attrs,
+					      "NFNL_BATCH_???",
+					      ARRSZ_PAIR(nfnl_batch_decoders),
+					      NULL);
+			} else if (nlmsghdr->nlmsg_type == NFNL_MSG_BATCH_END
+				   || nlmsghdr->nlmsg_type < NLMSG_MIN_TYPE) {
 				printstr_ex(tcp, addr + offset,
 					    len - offset, QUOTE_FORCE_HEX);
-			else
+			} else {
 				decode_nlattr(tcp, addr + offset, len - offset,
 					      NULL, NULL, NULL, 0, NULL);
+			}
 		}
 	}
 

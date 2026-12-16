@@ -95,14 +95,20 @@ static void
 test_nfgenmsg(const int fd)
 {
 	enum { NFT_TYPE = NFNL_SUBSYS_NFTABLES << 8 | NFT_MSG_NEWTABLE };
-	static const struct nlattr nla = {
-		.nla_len = sizeof(nla),
+	enum { GENID = 0x12345678 };
+	static const struct nlattr unknown = {
+		.nla_len = NLA_HDRLEN,
 		.nla_type = 0x0bcd,
+	};
+	static const struct nlattr genid = {
+		.nla_len = NLA_HDRLEN + sizeof(uint32_t),
+		.nla_type = NFNL_BATCH_GENID,
 	};
 	const struct {
 		uint16_t type, flags, res_id;
 		const char *name;
-		bool tail;
+		const struct nlattr *attr;
+		unsigned int attr_size;
 	} cases[] = {
 		{ .type = NFT_TYPE, .res_id = htons(NFNL_SUBSYS_NFTABLES) },
 		{ .type = NFT_TYPE, .flags = NLM_F_REQUEST,
@@ -111,10 +117,11 @@ test_nfgenmsg(const int fd)
 		  .res_id = htons(NFNL_SUBSYS_QUEUE) },
 		{ .type = NFNL_SUBSYS_NFTABLES << 8 | 0xff,
 		  .flags = NLM_F_REQUEST, .res_id = htons(NFNL_SUBSYS_NFTABLES),
-		  .tail = true },
+		  .attr = &unknown, .attr_size = NLA_HDRLEN },
 		{ .type = NFNL_MSG_BATCH_BEGIN, .flags = NLM_F_REQUEST,
 		  .res_id = htons(NFNL_SUBSYS_NFTABLES),
-		  .name = "htons(NFNL_SUBSYS_NFTABLES)" },
+		  .name = "htons(NFNL_SUBSYS_NFTABLES)",
+		  .attr = &genid, .attr_size = genid.nla_len },
 		{ .type = NFNL_MSG_BATCH_BEGIN, .flags = NLM_F_REQUEST,
 		  .res_id = NFNL_SUBSYS_NFTABLES,
 		  .name = htons(NFNL_SUBSYS_NFTABLES) == NFNL_SUBSYS_NFTABLES
@@ -124,19 +131,29 @@ test_nfgenmsg(const int fd)
 		  .res_id = htons(NFNL_SUBSYS_CTNETLINK),
 		  .name = "htons(NFNL_SUBSYS_CTNETLINK)" },
 		{ .type = NFNL_MSG_BATCH_BEGIN, .flags = NLM_F_REQUEST,
-		  .res_id = htons(0xabcd), .tail = true },
+		  .res_id = htons(0xabcd),
+		  .attr = &unknown, .attr_size = NLA_HDRLEN },
+		{ .type = NFNL_MSG_BATCH_BEGIN, .flags = NLM_F_REQUEST,
+		  .res_id = htons(0xabcd),
+		  .attr = &genid, .attr_size = genid.nla_len - 1 },
 		{ .type = NFNL_MSG_BATCH_END, .flags = NLM_F_REQUEST,
-		  .res_id = htons(NFNL_SUBSYS_NFTABLES) },
+		  .res_id = htons(NFNL_SUBSYS_NFTABLES),
+		  .attr = &genid, .attr_size = genid.nla_len },
 	};
 	struct {
 		struct nlmsghdr nlh;
 		struct nfgenmsg nfg;
-		struct nlattr attr;
-	} msg = { .attr = nla };
+		struct {
+			struct nlattr nla;
+			uint32_t value;
+		} attr;
+	} msg = { .attr.value = htonl(GENID) };
 
 	for (size_t i = 0; i < ARRAY_SIZE(cases); ++i) {
-		const unsigned int len = NLMSG_SPACE(sizeof(msg.nfg))
-			+ (cases[i].tail ? sizeof(nla) : 0);
+		const struct nlattr *const nla = cases[i].attr;
+		const unsigned int attr_size = cases[i].attr_size;
+		const unsigned int len =
+			NLMSG_SPACE(sizeof(msg.nfg)) + attr_size;
 		msg.nlh = (struct nlmsghdr) {
 			.nlmsg_len = len,
 			.nlmsg_type = cases[i].type,
@@ -147,6 +164,9 @@ test_nfgenmsg(const int fd)
 			.version = NFNETLINK_V0,
 			.res_id = cases[i].res_id,
 		};
+		if (nla)
+			msg.attr.nla = *nla;
+
 		const long rc = sendto(fd, &msg, len, TEST_NETLINK_MSG_FLAGS,
 				       NULL, 0);
 		printf("sendto(%d, [{nlmsg_len=%u, nlmsg_type=", fd, len);
@@ -165,12 +185,29 @@ test_nfgenmsg(const int fd)
 		else
 			printf("htons(%u)", ntohs(cases[i].res_id));
 		printf("}");
-		if (cases[i].tail && cases[i].type == NFNL_MSG_BATCH_BEGIN) {
+		if (nla) {
 			printf(", ");
-			print_quoted_hex(&nla, sizeof(nla));
-		} else if (cases[i].tail) {
-			printf(", {nla_len=%u, nla_type=%#x}",
-			       nla.nla_len, nla.nla_type);
+			if (cases[i].type == NFNL_MSG_BATCH_END) {
+				print_quoted_hex(&msg.attr, attr_size);
+			} else if (nla == &genid) {
+				printf("[{nla_len=%u, nla_type=" XLAT_FMT "}, ",
+				       nla->nla_len,
+				       XLAT_ARGS(NFNL_BATCH_GENID));
+				if (attr_size == genid.nla_len)
+					printf("htonl(%u)", GENID);
+				else
+					print_quoted_hex(&msg.attr.value,
+							attr_size - NLA_HDRLEN);
+				printf("]");
+			} else if (cases[i].type == NFNL_MSG_BATCH_BEGIN) {
+				printf("{nla_len=%u, nla_type="
+				       XLAT_UNKNOWN_FMT("0xbcd",
+							"NFNL_BATCH_???")
+				       "}", nla->nla_len);
+			} else {
+				printf("{nla_len=%u, nla_type=%#x}",
+				       nla->nla_len, nla->nla_type);
+			}
 		}
 		printf("], %u, " XLAT_FMT ", NULL, 0) = %s\n", len,
 		       XLAT_SEL(TEST_NETLINK_MSG_FLAGS,
