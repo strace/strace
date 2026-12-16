@@ -125,6 +125,9 @@ unsigned int print_arg_llu(struct tcb *, unsigned int arg_no);
 ## Structure Field Printing
 
 All `PRINT_FIELD_*` macros print `field_name=value`.
+Use these helpers in decoders rather than printing field names separately.
+If no existing helper fits, add one to `src/print_fields.h` or
+`src/print_fields.c`. See [Field Names](#field-names).
 
 ### Numeric Fields
 
@@ -669,10 +672,10 @@ void tprint_arg_end(void)
 
 ### Field Names
 
-```c
-void tprints_field_name(const char *name)
-    /* Print "name=" for field output */
-```
+`tprints_field_name()` is an implementation detail of `src/print_fields.c`
+and `src/print_fields.h`. Do not add direct calls outside those files,
+including in decoder-local macros. Existing direct calls elsewhere are
+legacy code, not examples to follow.
 
 ### Comment Output
 

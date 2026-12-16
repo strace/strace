@@ -435,21 +435,11 @@ if (tfetch_obj(tcp, addr, &ctx)) {
 }
 ```
 
-**Custom Print Macros:**
-For special cases, you may need to define custom print macros:
-
-```c
-#define PRINT_FIELD_CSTRING_OFFSET(where_, field_, str_buf_, str_size_) \
-    do { \
-        tprints_field_name(#field_); \
-        if ((where_).field_ < (str_size_)) \
-            print_quoted_cstring("string", \
-                                (str_buf_) + (where_).field_, \
-                                (str_size_) - (where_).field_); \
-        else \
-            PRINT_VAL_X((where_).field_); \
-    } while (0)
-```
+**Custom Field Printers:**
+If no existing `PRINT_FIELD_*` helper fits, add one to
+`src/print_fields.h` or `src/print_fields.c` and call it from the decoder.
+Do not call `tprints_field_name()` directly, even from a decoder-local
+macro. See [Field Names](DECODER_API.md#field-names).
 
 **Fetching Structures:**
 - `tfetch_obj(tcp, addr, obj)` - Fetch object, returns true on success

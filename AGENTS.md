@@ -11,6 +11,11 @@ See [the developer documentation index](doc/README.md) for other tasks.
 - Before adding or changing a decoder, read the relevant guide:
   [syscall](doc/HOWTO_ADD_SYSCALL.md), [ioctl](doc/HOWTO_ADD_IOCTL.md),
   or [netlink](doc/HOWTO_ADD_NETLINK.md).
+- Do not add direct calls to `tprints_field_name()` outside
+  `src/print_fields.c` and `src/print_fields.h`, even in decoder-local
+  macros. Use a `PRINT_FIELD_*` helper; if none fits, add the helper in
+  `print_fields` and call it from the decoder. Existing direct calls
+  outside `print_fields` are legacy code, not examples to follow.
 - Before decoding a structure, check the sizes and field offsets you
   rely on across personalities. If they differ, read
   [README-mpers.md](doc/README-mpers.md) before choosing a fetch method.
