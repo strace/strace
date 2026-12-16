@@ -12,6 +12,7 @@
 #include "test_nlattr.h"
 #include <arpa/inet.h>
 #include <linux/if_bridge.h>
+#include <linux/if_ether.h>
 #include <linux/rtnetlink.h>
 
 const unsigned int hdrlen = sizeof(struct br_port_msg);
@@ -91,7 +92,7 @@ main(void)
 		.flags = MDB_FLAGS_OFFLOAD,
 		.vid = 0xcdef,
 		.addr = {
-			.proto = htons(AF_UNSPEC)
+			.proto = htons(ETH_P_ARP)
 		}
 	};
 
@@ -107,13 +108,13 @@ main(void)
 				     printf(", addr={u=");
 				     print_quoted_hex(&entry.addr.u,
 						      sizeof(entry.addr.u));
-				     printf(", proto=htons(AF_UNSPEC)}}"));
+				     printf(", proto=htons(ETH_P_ARP)}}"));
 
 	static const struct nlattr nla = {
 		.nla_len = sizeof(nla),
 		.nla_type = MDBA_MDB_EATTR_TIMER
 	};
-	char buf[NLMSG_ALIGN(sizeof(entry)) + sizeof(nla)];
+	char buf[NLMSG_ALIGN(sizeof(entry)) + sizeof(nla)] = { 0 };
 	memcpy(buf, &entry, sizeof(entry));
 	memcpy(buf + NLMSG_ALIGN(sizeof(entry)), &nla, sizeof(nla));
 	TEST_NLATTR(fd, nlh0 - NLA_HDRLEN * 2, hdrlen + NLA_HDRLEN * 2,
@@ -126,7 +127,7 @@ main(void)
 		    PRINT_FIELD_U(entry, vid);
 		    printf(", addr={u=");
 		    print_quoted_hex(&entry.addr.u, sizeof(entry.addr.u));
-		    printf(", proto=htons(AF_UNSPEC)}}"
+		    printf(", proto=htons(ETH_P_ARP)}}"
 			   ", {nla_len=%u, nla_type=MDBA_MDB_EATTR_TIMER}]]",
 			   nla.nla_len));
 
