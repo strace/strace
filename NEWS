@@ -59,6 +59,7 @@ Noteworthy changes in release ?.? (????-??-??)
     Advertised operations now use the correct command names regardless of
     attribute order.
   * Corrected address decoding in bridge MDB Netlink entries.
+  * Corrected attribute decoding in bridge MDB Netlink requests.
   * Fixed a tracing failure during process termination caused by mistaking
     an unavailable signal-delivery-stop for a group-stop.
   * Fixed -yy PTY endpoint annotations for file descriptors belonging to another
