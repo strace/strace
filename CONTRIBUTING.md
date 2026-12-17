@@ -83,6 +83,12 @@ strace follows Linux kernel coding style with some exceptions:
 - Use designated initializers in struct initialization
 - 80-character line limit
 
+For `__NR_*` syscall numbers in strace code and tests, include `"scno.h"`
+instead of `<sys/syscall.h>`. The generated header uses strace's syscall
+tables to fill in definitions missing from the build environment's headers.
+A defined syscall number does not imply that the running kernel implements
+it; handle runtime unavailability separately.
+
 Running `scripts/checkpatch.pl` from the Linux kernel is optional but preferred:
 - https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/plain/scripts/checkpatch.pl
 
