@@ -3,6 +3,8 @@ Noteworthy changes in release ?.? (????-??-??)
 
 * Improvements
   * strace-graph now shows program replacements made by execveat.
+  * Enhanced Generic Netlink decoding to dynamically learn family ID/name
+    mappings from observed CTRL_CMD_NEWFAMILY responses received by tracees.
 
 * Bug fixes
   * Fixed strace-graph parsing of current strace output, including
