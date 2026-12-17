@@ -565,6 +565,14 @@ enum {
 	NLMSG_ERROR_MAX_NESTING = 8
 };
 
+static enum nlmsg_origin current_nlmsg_origin;
+
+enum nlmsg_origin
+get_nlmsg_origin(void)
+{
+	return current_nlmsg_origin;
+}
+
 static void
 decode_nlmsghdr_with_payload(struct tcb *const tcp,
 			     const int fd,
@@ -572,7 +580,8 @@ decode_nlmsghdr_with_payload(struct tcb *const tcp,
 			     const struct nlmsghdr *const nlmsghdr,
 			     const kernel_ulong_t addr,
 			     const kernel_ulong_t len,
-			     const unsigned int error_nesting);
+			     const unsigned int error_nesting,
+			     const enum nlmsg_origin origin);
 
 static void
 decode_nlmsgerr(struct tcb *const tcp,
@@ -627,7 +636,8 @@ decode_nlmsgerr(struct tcb *const tcp,
 	tprints_field_name("msg");
 	decode_nlmsghdr_with_payload(tcp, fd, family,
 				     &err.msg, addr, payload,
-				     error_nesting + 1);
+				     error_nesting + 1,
+				     NLMSG_ORIGIN_UNVERIFIED);
 
 	tprint_struct_end();
 
@@ -730,7 +740,8 @@ decode_nlmsghdr_with_payload(struct tcb *const tcp,
 			     const struct nlmsghdr *const nlmsghdr,
 			     const kernel_ulong_t addr,
 			     const kernel_ulong_t len,
-			     const unsigned int error_nesting)
+			     const unsigned int error_nesting,
+			     const enum nlmsg_origin origin)
 {
 	const unsigned int nlmsg_len = MIN(nlmsghdr->nlmsg_len, len);
 
@@ -748,10 +759,19 @@ decode_nlmsghdr_with_payload(struct tcb *const tcp,
 			tprint_array_next();
 			tprint_more_data_follows();
 		} else {
+			const enum nlmsg_origin saved_origin =
+				current_nlmsg_origin;
+			current_nlmsg_origin =
+				(origin == NLMSG_ORIGIN_KERNEL
+				 && error_nesting == 0
+				 && len >= nlmsghdr->nlmsg_len)
+				? NLMSG_ORIGIN_KERNEL
+				: NLMSG_ORIGIN_UNVERIFIED;
 			tprint_array_element_next();
 			decode_payload(tcp, fd, family, nlmsghdr,
 				       addr + NLMSG_HDRLEN,
 				       nlmsg_len - NLMSG_HDRLEN, error_nesting);
+			current_nlmsg_origin = saved_origin;
 			tprint_object_end();
 		}
 		tprint_array_end();
@@ -762,7 +782,8 @@ kernel_ulong_t
 decode_netlink(struct tcb *const tcp,
 	       const int fd,
 	       kernel_ulong_t addr,
-	       kernel_ulong_t len)
+	       kernel_ulong_t len,
+	       const enum nlmsg_origin origin)
 {
 	const int family = get_fd_nl_family(tcp, fd);
 
@@ -819,7 +840,8 @@ decode_netlink(struct tcb *const tcp,
 		if (is_array)
 			tprint_object_begin();
 		decode_nlmsghdr_with_payload(tcp, fd, family,
-					     &nlmsghdr, addr, len, 0);
+					     &nlmsghdr, addr, len,
+					     0, origin);
 		if (is_array)
 			tprint_object_end();
 

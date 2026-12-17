@@ -18,10 +18,16 @@ struct mmsghdr {
 };
 # endif
 
+enum msghdr_dir {
+	MSGHDR_SEND,
+	MSGHDR_RECV,
+};
+
 struct tcb;
 
 extern void
 print_struct_msghdr(struct tcb *, const struct msghdr *,
-		    const int *p_user_msg_namelen, kernel_ulong_t data_size);
+		    const int *p_user_msg_namelen, kernel_ulong_t data_size,
+		    enum msghdr_dir dir, unsigned int flags);
 
 #endif /* !STRACE_MSGHDR_H */

@@ -16,6 +16,7 @@
 #define TEST_NLATTR_MSG_FLAGS_STR "MSG_OOB|MSG_DONTWAIT"
 #define TEST_NETLINK_MSG_FLAGS TEST_NLATTR_MSG_FLAGS
 #define TEST_NETLINK_MSG_FLAGS_STR TEST_NLATTR_MSG_FLAGS_STR
+#define TEST_GENL_FAMILY_ID_CHECK
 #include "test_netlink.h"
 #include "test_nlattr.h"
 #include <linux/genetlink.h>
@@ -931,6 +932,67 @@ test_truncated_nlmsg_ops(const int fd)
 	}
 }
 
+static void
+test_sendto_no_learning(const int fd, void *const nlh0)
+{
+	if (!genl_family_id_is_unused(fd, 0x3ef))
+		return;
+
+	/*
+	 * Outgoing sendto must not teach mappings even without NLM_F_REQUEST.
+	 */
+	struct {
+		struct genlmsghdr g;
+		struct {
+			struct nlattr h;
+			uint16_t id;
+			uint16_t pad;
+		} a_id;
+		struct {
+			struct nlattr h;
+			char name[9];
+			char pad[3];
+		} a_name;
+	} req = {
+		.g = { .cmd = CTRL_CMD_NEWFAMILY, .version = 1 },
+		.a_id = {
+			.h = {
+				.nla_len = sizeof(req.a_id.h)
+					   + sizeof(uint16_t),
+				.nla_type = CTRL_ATTR_FAMILY_ID,
+			},
+			.id = 0x3ef,
+		},
+		.a_name = {
+			.h = {
+				.nla_len = sizeof(req.a_name.h) + 9,
+				.nla_type = CTRL_ATTR_FAMILY_NAME,
+			},
+			.name = "test_req",
+		},
+	};
+	const unsigned int req_len = sizeof(req.g)
+		+ NLA_ALIGN(req.a_id.h.nla_len)
+		+ NLA_ALIGN(req.a_name.h.nla_len);
+
+	TEST_NETLINK_(fd, nlh0,
+		      GENL_ID_CTRL, "nlctrl",
+		      0, "0",
+		      req_len, &req, req_len,
+		      printf("{cmd=CTRL_CMD_NEWFAMILY, version=1}, "
+			     "[[{nla_len=6, nla_type=CTRL_ATTR_FAMILY_ID}"
+			     ", 0x3ef], "
+			     "[{nla_len=13, nla_type=CTRL_ATTR_FAMILY_NAME}"
+			     ", \"test_req\"]]"));
+
+	struct genlmsghdr probe = { .cmd = 1, .version = 1 };
+	TEST_NETLINK_(fd, nlh0,
+		      0x3ef, "0x3ef /* GENERIC_FAMILY_??? */",
+		      0, "0",
+		      sizeof(probe), &probe, sizeof(probe),
+		      printf("{cmd=0x1, version=1}"));
+}
+
 int
 main(void)
 {
@@ -953,6 +1015,7 @@ main(void)
 	test_nla_ops_before_name(fd);
 	test_truncated_nlmsg_ops(fd);
 	test_nlmsg_done(fd);
+	test_sendto_no_learning(fd, nlh0);
 
 	printf("+++ exited with 0 +++\n");
 

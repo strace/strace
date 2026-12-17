@@ -578,6 +578,57 @@ genl_send_dump_families(struct tcb *tcp, const int fd)
 	return send_query(tcp, fd, &req, sizeof(req));
 }
 
+/*
+ * Family names are printed unquoted as xlat symbols; allow ASCII letters,
+ * digits, underscores, non-leading hyphens, and internal spaces or periods
+ * (e.g. "802.15.4 MAC"), rejecting control characters and strace delimiters.
+ */
+static bool
+is_valid_genl_family_name(const char *const name, const size_t len)
+{
+	if (!name || !len || len >= GENL_NAMSIZ)
+		return false;
+
+	for (size_t i = 0; i < len; ++i) {
+		const unsigned char c = name[i];
+		const bool is_alnum = (c >= 'a' && c <= 'z')
+				      || (c >= 'A' && c <= 'Z')
+				      || (c >= '0' && c <= '9');
+
+		if (is_alnum || c == '_')
+			continue;
+		if (c == '-' && i > 0)
+			continue;
+		if ((c == '.' || c == ' ') && i > 0 && i + 1 < len)
+			continue;
+
+		return false;
+	}
+
+	return true;
+}
+
+static bool
+is_valid_genl_family_mapping(const uint16_t id, const char *const name,
+			     const size_t name_len)
+{
+	if (id < GENL_MIN_ID || id > GENL_MAX_ID
+	    || !is_valid_genl_family_name(name, name_len))
+		return false;
+
+	/*
+	 * Protect the static GENL_ID_CTRL <-> "nlctrl" mapping in both
+	 * directions so decode_nlctrl() can never be displaced.
+	 */
+	static const char ctrl_name[] = "nlctrl";
+	const bool is_ctrl_id = id == GENL_ID_CTRL;
+	const bool is_ctrl_name =
+		name_len == sizeof(ctrl_name) - 1
+		&& memcmp(name, ctrl_name, sizeof(ctrl_name) - 1) == 0;
+
+	return is_ctrl_id == is_ctrl_name;
+}
+
 static int
 genl_parse_families_response(const void *const data,
 			     const int data_len, const unsigned long inode,
@@ -615,7 +666,10 @@ genl_parse_families_response(const void *const data,
 		}
 
 		if (name && id) {
-			dyxlat_add_pair(dyxlat, *id, name, name_len);
+			const size_t slen = strnlen(name, name_len);
+			if (slen < name_len
+			    && is_valid_genl_family_mapping(*id, name, slen))
+				dyxlat_add_pair(dyxlat, *id, name, slen);
 			name = NULL;
 			id = NULL;
 		}
@@ -624,13 +678,17 @@ genl_parse_families_response(const void *const data,
 	return 0;
 }
 
+static struct dyxlat *genl_families_dyxlat;
+static bool genl_families_dumped;
+
 const struct xlat *
 genl_families_xlat(struct tcb *tcp)
 {
-	static struct dyxlat *dyxlat;
+	if (!genl_families_dyxlat)
+		genl_families_dyxlat = dyxlat_alloc(32, XT_NORMAL, true);
 
-	if (!dyxlat) {
-		dyxlat = dyxlat_alloc(32, XT_NORMAL);
+	if (!genl_families_dumped) {
+		genl_families_dumped = true;
 
 		int fd = socket(AF_NETLINK, SOCK_RAW, NETLINK_GENERIC);
 		if (fd < 0)
@@ -638,10 +696,23 @@ genl_families_xlat(struct tcb *tcp)
 
 		if (genl_send_dump_families(tcp, fd))
 			receive_responses(tcp, fd, 0, GENL_ID_CTRL,
-					  genl_parse_families_response, dyxlat);
+					  genl_parse_families_response,
+					  genl_families_dyxlat);
 		close(fd);
 	}
 
 out:
-	return dyxlat_get(dyxlat);
+	return dyxlat_get(genl_families_dyxlat);
+}
+
+bool
+genl_families_xlat_update(uint16_t id, const char *name, size_t name_len)
+{
+	if (!is_valid_genl_family_mapping(id, name, name_len))
+		return false;
+
+	if (!genl_families_dyxlat)
+		genl_families_dyxlat = dyxlat_alloc(32, XT_NORMAL, true);
+	dyxlat_add_pair(genl_families_dyxlat, id, name, name_len);
+	return true;
 }

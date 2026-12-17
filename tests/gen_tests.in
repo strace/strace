@@ -699,6 +699,7 @@ netlink_netfilter	+netlink_sock_diag.test
 netlink_netfilter-Xraw	+netlink_sock_diag.test -Xraw
 netlink_netfilter-Xverbose	+netlink_sock_diag.test -Xverbose
 netlink_nlctrl	+netlink_sock_diag.test
+netlink_nlctrl-dyn	+netlink_nlctrl-dyn.sh
 netlink_nlctrl_recv_ops	+netlink_sock_diag.test -e trace=recvmsg
 netlink_protocol	+netlink_sock_diag.test -e trace=sendto,sendmsg,recvmsg
 netlink_route	+netlink_sock_diag.test
