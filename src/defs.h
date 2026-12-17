@@ -292,6 +292,8 @@ struct tcb {
 	struct timespec ltime;	/* System time usage as of last syscall entry */
 	struct timespec atime;	/* System time right after attach */
 	struct timespec etime;	/* Syscall entry time (CLOCK_MONOTONIC) */
+	struct timespec rts;	/* Time of the last line printed for this
+				 * tracee, used by -r (--relative-timestamps) */
 	struct timespec delay_expiration_time; /* When does the delay end */
 
 	/*
