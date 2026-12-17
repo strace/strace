@@ -941,6 +941,7 @@ extern const char *xlookup_le(const struct xlat *, uint64_t *);
 extern uint64_t xrlookup(const struct xlat *, const char *, uint64_t);
 
 const struct xlat *genl_families_xlat(struct tcb *tcp);
+bool genl_families_xlat_update(uint16_t id, const char *name, size_t name_len);
 
 extern unsigned long get_pagesize(void);
 extern int next_set_bit_with_wordsize(const void *bit_array, unsigned cur_bit,

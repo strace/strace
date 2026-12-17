@@ -37,21 +37,37 @@ static struct {
 	{ .family = "nlctrl", .decoder = decode_nlctrl, .id = GENL_ID_CTRL },
 };
 
+static bool genl_decoders_initialized;
+
+static void
+update_genl_decoders(struct tcb *const tcp)
+{
+	const struct xlat *xlat = genl_families_xlat(tcp);
+	for (size_t i = 0; i < ARRAY_SIZE(genl_decoders); ++i) {
+		if (genl_decoders[i].id == GENL_ID_CTRL)
+			continue;
+		genl_decoders[i].id =
+			xrlookup(xlat, genl_decoders[i].family, 0);
+	}
+}
+
 static void
 initialize_genl_decoders(struct tcb *const tcp)
 {
-	static bool initialized = false;
-
-	if (initialized)
+	if (genl_decoders_initialized)
 		return;
-	initialized = true;
+	genl_decoders_initialized = true;
 
-	const struct xlat *xlat = genl_families_xlat(tcp);
-	for (size_t i = 0; i < ARRAY_SIZE(genl_decoders); ++i) {
-		if (!genl_decoders[i].id)
-			genl_decoders[i].id =
-				xrlookup(xlat, genl_decoders[i].family, 0);
-	}
+	update_genl_decoders(tcp);
+}
+
+void
+genl_families_update(struct tcb *const tcp, const uint16_t id,
+		     const char *const name, const size_t name_len)
+{
+	if (genl_families_xlat_update(id, name, name_len)
+	    && genl_decoders_initialized)
+		update_genl_decoders(tcp);
 }
 
 static netlink_generic_decoder_t
