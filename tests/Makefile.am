@@ -164,6 +164,7 @@ check_PROGRAMS = $(PURE_EXECUTABLES) \
 	filter_seccomp-perf \
 	fork--pidns-translation \
 	fork-f \
+	fork-in-thread \
 	fsync-y \
 	get_process_reaper \
 	getpgrp--pidns-translation	\
@@ -507,6 +508,7 @@ bpf_obj_get_info_by_fd_prog_v_LDADD = $(clock_LIBS) $(LDADD)
 count_f_LDADD = -lpthread $(LDADD)
 delay_LDADD = $(clock_LIBS) $(LDADD)
 filter_unavailable_LDADD = -lpthread $(LDADD)
+fork_in_thread_LDADD = -lpthread $(LDADD)
 fstat64_CPPFLAGS = $(AM_CPPFLAGS) -D_FILE_OFFSET_BITS=64
 fstatat64_CPPFLAGS = $(AM_CPPFLAGS) -D_FILE_OFFSET_BITS=64
 ftruncate_CPPFLAGS = $(AM_CPPFLAGS) -D_FILE_OFFSET_BITS=64
@@ -764,6 +766,7 @@ MISC_TESTS = \
 	strace-c.test \
 	strace-cw.test \
 	strace-ff.test \
+	strace-graph.test \
 	strace-log-merge-error.test \
 	strace-log-merge-suffix.test \
 	strace-p-Y-p.test \

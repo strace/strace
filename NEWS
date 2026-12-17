@@ -39,6 +39,8 @@ Noteworthy changes in release ?.? (????-??-??)
   * Updated lists of ioctl commands from Linux 7.4.
 
 * Bug fixes
+  * Fixed strace-graph for traces without timestamps, for the current format
+    of resumed calls and execve arguments, and for clone3.
   * Fixed decoding of Netlink messages split across multiple iovec buffers.
   * Fixed decoding of Netlink extended ACK attributes after a padded request.
   * Corrected printing of Netlink port IDs as unsigned values without PID
