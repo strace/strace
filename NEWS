@@ -28,6 +28,8 @@ Noteworthy changes in release ?.? (????-??-??)
     RTM_GETMULTICAST messages.
   * Netlink diagnostics now list multicast group IDs directly.
   * Implemented decoding of the Netfilter batch generation ID attribute.
+  * Enhanced Generic Netlink decoding to dynamically learn family ID/name
+    mappings from observed CTRL_CMD_NEWFAMILY responses received by tracees.
   * Implemented decoding of extended io_uring registered buffer updates.
   * Updated decoding of struct perf_event_attr.
   * Implemented decoding of BPF_PROG_STREAM_OPEN.

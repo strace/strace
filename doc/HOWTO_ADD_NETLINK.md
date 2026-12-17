@@ -520,10 +520,15 @@ The `message_complete` argument indicates whether all bytes declared by
 Use it when decoding a field depends on attributes elsewhere in the
 message that might be missing from a truncated buffer.
 
-For families other than `nlctrl`, strace takes a snapshot of the Generic
-Netlink family registry on first use. A family registered later may not
-get its name or decoder, and reusing a family ID can leave the old name
-and decoder associated with that ID.
+For families other than `nlctrl`, strace snapshots the Generic Netlink
+family registry on first use via `genl_families_xlat()`. In addition, when
+`decode_nlctrl()` observes a complete kernel-originated
+`CTRL_CMD_NEWFAMILY` response (verified via `message_complete`,
+`get_nlmsg_origin()`, and `next_nlattr()`), it calls
+`genl_families_update()` to update both the bijective family xlat table
+and dynamically resolved `genl_decoders[]` IDs. After the initial registry
+dump, the last known mapping remains cached until an eligible
+`CTRL_CMD_NEWFAMILY` response updates it.
 
 See `src/netlink_generic.c`, `src/netlink_nlctrl.c`, and
 `src/netlink_generic.h` for real examples with

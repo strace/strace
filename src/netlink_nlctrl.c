@@ -90,40 +90,95 @@ static const struct ctrl_family {
 };
 
 static const struct ctrl_family *
-find_ctrl_family(struct tcb *tcp, kernel_ulong_t addr, unsigned int len)
+lookup_ctrl_family(const char *name, unsigned int size)
+{
+	for (size_t i = 0; i < ARRAY_SIZE(family_names); ++i) {
+		const char *known = family_names[i].family;
+		if (size == strlen(known) + 1 && !memcmp(name, known, size))
+			return &family_names[i];
+	}
+
+	return NULL;
+}
+
+struct nlctrl_scan_info {
+	const struct ctrl_family *family;
+	uint16_t family_id;
+	char family_name[GENL_NAMSIZ];
+	size_t family_name_len;
+	bool can_learn;
+};
+
+static void
+scan_nlctrl_attrs(struct tcb *tcp, kernel_ulong_t addr, unsigned int len,
+		  bool want_learn, struct nlctrl_scan_info *info)
 {
 	const struct ctrl_family *family = NULL;
 	struct nla_scan scan = { .addr = addr, .len = len };
 	struct nlattr nla;
 	kernel_ulong_t payload;
 	enum nla_scan_result result;
+	bool family_ok = true;
+	bool learn_ok = want_learn;
+	unsigned int id_count = 0;
+	unsigned int name_count = 0;
 
 	while ((result = next_nlattr(tcp, &scan, &nla, &payload))
 	       == NLA_SCAN_ATTR) {
-		if ((nla.nla_type & NLA_TYPE_MASK) != CTRL_ATTR_FAMILY_NAME)
-			continue;
-
-		char name[GENL_NAMSIZ];
+		const uint16_t type = nla.nla_type & NLA_TYPE_MASK;
+		const uint16_t nla_flags = nla.nla_type & ~NLA_TYPE_MASK;
 		const unsigned int size = nla.nla_len - NLA_HDRLEN;
-		if (!size || size > sizeof(name)
-		    || umoven(tcp, payload, size, name))
-			return NULL;
 
-		const struct ctrl_family *match = NULL;
-		for (size_t i = 0; i < ARRAY_SIZE(family_names); ++i) {
-			const char *known = family_names[i].family;
-			if (size == strlen(known) + 1
-			    && !memcmp(name, known, size)) {
-				match = &family_names[i];
-				break;
+		if (type == CTRL_ATTR_FAMILY_ID) {
+			if (!learn_ok)
+				continue;
+			if (++id_count > 1 || nla_flags
+			    || size != sizeof(info->family_id)
+			    || umove(tcp, payload, &info->family_id)
+			    || info->family_id < NLMSG_MIN_TYPE)
+				learn_ok = false;
+		} else if (type == CTRL_ATTR_FAMILY_NAME) {
+			char name[GENL_NAMSIZ];
+			const bool fetched =
+				size && size <= sizeof(name)
+				&& !umoven(tcp, payload, size, name);
+
+			if (family_ok) {
+				const struct ctrl_family *match =
+					fetched ? lookup_ctrl_family(name, size)
+						: NULL;
+				if (!match || (family && family != match))
+					family_ok = false;
+				else
+					family = match;
 			}
+
+			if (learn_ok) {
+				if (++name_count > 1 || nla_flags || !fetched) {
+					learn_ok = false;
+				} else {
+					const size_t slen = strnlen(name, size);
+					if (!slen || slen + 1 != size) {
+						learn_ok = false;
+					} else {
+						memcpy(info->family_name, name,
+						       slen + 1);
+						info->family_name_len = slen;
+					}
+				}
+			}
+		} else {
+			continue;
 		}
-		if (!match || (family && family != match))
-			return NULL;
-		family = match;
+
+		if (!family_ok && !learn_ok)
+			break;
 	}
 
-	return result == NLA_SCAN_END ? family : NULL;
+	if (result == NLA_SCAN_END) {
+		info->family = family_ok ? family : NULL;
+		info->can_learn = learn_ok && id_count == 1 && name_count == 1;
+	}
 }
 
 static
@@ -263,13 +318,24 @@ DECL_NETLINK_GENERIC_DECODER(decode_nlctrl)
 			[CTRL_ATTR_OP] = decode_nla_u32,
 		};
 
-		/* A missing tail may contain a conflicting family name. */
-		const struct ctrl_family *family = message_complete
-			? find_ctrl_family(tcp, addr, len) : NULL;
+		/* A missing tail may contain a conflicting family name or ID. */
+		struct nlctrl_scan_info info = { 0 };
+		if (message_complete) {
+			const bool may_learn =
+				get_nlmsg_origin() == NLMSG_ORIGIN_KERNEL
+				&& !(flags & NLM_F_REQUEST)
+				&& hdr->cmd == CTRL_CMD_NEWFAMILY;
+			scan_nlctrl_attrs(tcp, addr, len, may_learn, &info);
+		}
 
 		tprint_array_element_next();
 		decode_nlattr(tcp, addr, len, genl_ctrl_attr, "CTRL_ATTR_???",
-			      ARRSZ_PAIR(decoders), family);
+			      ARRSZ_PAIR(decoders), info.family);
+
+		if (info.can_learn)
+			genl_families_update(tcp, info.family_id,
+					     info.family_name,
+					     info.family_name_len);
 	}
 	return true;
 }
