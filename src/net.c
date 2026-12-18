@@ -984,6 +984,110 @@ print_tipc_group_join(struct tcb *const tcp, const kernel_ulong_t addr, int len)
 	tprint_struct_end();
 }
 
+#include "xlat/packet_fanout_types.h"
+#include "xlat/packet_fanout_flags.h"
+
+static void
+print_packet_fanout_type_flags(const uint16_t type_flags, const bool shift)
+{
+	if (xlat_verbose(xlat_verbosity) == XLAT_STYLE_RAW) {
+		PRINT_VAL_X(type_flags);
+		return;
+	}
+
+	const unsigned int type = type_flags & 0xffU;
+	const unsigned int flags = type_flags & 0xff00U;
+
+	if (flags && shift)
+		tprints_string("(");
+	tprint_flags_begin();
+	printxval(packet_fanout_types, type, "PACKET_FANOUT_???");
+	if (flags) {
+		tprint_flags_or();
+		printflags_in(packet_fanout_flags, flags, "PACKET_FANOUT_FLAG_???");
+	}
+	tprint_flags_end();
+	if (flags && shift)
+		tprints_string(")");
+}
+
+static void
+print_packet_fanout_int(const uint32_t val)
+{
+	tprint_indirect_begin();
+	tprint_flags_begin();
+	PRINT_VAL_U(val & 0xffffU);
+	tprint_flags_or();
+
+	tprint_shift_begin();
+	print_packet_fanout_type_flags(val >> 16, true);
+	tprint_shift();
+	PRINT_VAL_U(16);
+	tprint_shift_end();
+
+	tprint_flags_end();
+	tprint_indirect_end();
+}
+
+static void
+print_get_packet_fanout(struct tcb *const tcp, const kernel_ulong_t addr,
+			const int ulen, const int rlen)
+{
+	uint32_t val;
+
+	/* Only setsockopt supports the extended form. */
+	if (rlen > MIN(ulen, (int) sizeof(val))) {
+		printaddr(addr);
+	} else if (rlen < (int) sizeof(val)) {
+		printstr_ex(tcp, addr, rlen, QUOTE_FORCE_HEX);
+	} else if (!umove_or_printaddr(tcp, addr, &val)) {
+		print_packet_fanout_int(val);
+	}
+}
+
+static void
+print_set_packet_fanout(struct tcb *const tcp, const kernel_ulong_t addr,
+			const int len)
+{
+	/*
+	 * The first word of struct fanout_args has the same native-endian
+	 * encoding as the legacy integer on all ABIs.  The second word is
+	 * max_num_members.
+	 */
+	uint32_t words[2];
+
+	if (len != (int) sizeof(words[0]) && len != (int) sizeof(words)) {
+		printaddr(addr);
+		return;
+	}
+
+	if (umoven_or_printaddr(tcp, addr, len, words))
+		return;
+
+	if (len == (int) sizeof(words[0])) {
+		print_packet_fanout_int(words[0]);
+		return;
+	}
+
+	const struct {
+		uint16_t id, type_flags;
+		uint32_t max_num_members;
+	} args = {
+		.id = words[0] & 0xffffU,
+		.type_flags = words[0] >> 16,
+		.max_num_members = words[1],
+	};
+
+	tprint_struct_begin();
+	PRINT_FIELD_U(args, id);
+	tprint_struct_next();
+	PRINT_FIELD_OBJ_VAL(args, type_flags, print_packet_fanout_type_flags,
+			    false);
+	tprint_struct_next();
+	PRINT_FIELD_U(args, max_num_members);
+	tprint_struct_end();
+}
+
 static void
 print_getsockopt(struct tcb *const tcp, const unsigned int level,
 		 const unsigned int name, const kernel_ulong_t addr,
@@ -1117,6 +1221,9 @@ print_getsockopt(struct tcb *const tcp, const unsigned int level,
 		switch (name) {
 		case PACKET_STATISTICS:
 			print_tpacket_stats(tcp, addr, rlen);
+			return;
+		case PACKET_FANOUT:
+			print_get_packet_fanout(tcp, addr, ulen, rlen);
 			return;
 		}
 		break;
@@ -1458,6 +1565,9 @@ print_setsockopt(struct tcb *const tcp, const unsigned int level,
 		case PACKET_ADD_MEMBERSHIP:
 		case PACKET_DROP_MEMBERSHIP:
 			print_packet_mreq(tcp, addr, len);
+			return;
+		case PACKET_FANOUT:
+			print_set_packet_fanout(tcp, addr, len);
 			return;
 		}
 		break;
