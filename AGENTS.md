@@ -71,10 +71,13 @@ Purpose and approach (omit if already clear from the summary and entries).
 * file2.c: Description.
 ```
 
-AI-assisted commits must end with:
+When you create or amend a commit with AI assistance, append this trailer
+using your actual agent name and model version:
 ```
 Assisted-by: AGENT_NAME:MODEL_VERSION
 ```
+Keep existing `Assisted-by` trailers and do not add an identical one
+twice.
 
 Reference kernel commits when updating for kernel changes.
 Update `NEWS` for user-visible changes.
