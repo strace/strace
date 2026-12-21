@@ -59,6 +59,7 @@
 #define XLAT_MACROS_ONLY
 #include "xlat/addrfams.h"
 #include "xlat/ethernet_protocols.h"
+#include "xlat/msg_flags.h"
 #undef XLAT_MACROS_ONLY
 #include "xlat/ax25_protocols.h"
 #include "xlat/irda_protocols.h"
@@ -73,12 +74,15 @@
 
 static void
 decode_sockbuf(struct tcb *const tcp, const int fd, const kernel_ulong_t addr,
-	       const kernel_ulong_t addrlen)
+	       const kernel_ulong_t addrlen,
+	       const kernel_ulong_t src_addr, const int src_addrlen)
 {
 
 	switch (verbose(tcp) ? getfdproto(tcp, fd) : SOCK_PROTO_UNKNOWN) {
 	case SOCK_PROTO_NETLINK:
-		decode_netlink(tcp, fd, addr, addrlen);
+		decode_netlink(tcp, fd, addr, addrlen,
+			       get_sockaddr_nl_origin(tcp, src_addr,
+						      src_addrlen));
 		break;
 	default:
 		printstrn(tcp, addr, addrlen);
@@ -280,7 +284,7 @@ SYS_FUNC(send)
 
 	/* buf */
 	tprints_arg_next_name("buf");
-	decode_sockbuf(tcp, tcp->u_arg[0], tcp->u_arg[1], tcp->u_arg[2]);
+	decode_sockbuf(tcp, tcp->u_arg[0], tcp->u_arg[1], tcp->u_arg[2], 0, 0);
 
 	/* len */
 	tprints_arg_next_name("len");
@@ -301,7 +305,7 @@ SYS_FUNC(sendto)
 
 	/* buf */
 	tprints_arg_next_name("buf");
-	decode_sockbuf(tcp, tcp->u_arg[0], tcp->u_arg[1], tcp->u_arg[2]);
+	decode_sockbuf(tcp, tcp->u_arg[0], tcp->u_arg[1], tcp->u_arg[2], 0, 0);
 
 	/* len */
 	tprints_arg_next_name("len");
@@ -337,7 +341,8 @@ SYS_FUNC(recv)
 		} else {
 			decode_sockbuf(tcp, tcp->u_arg[0], tcp->u_arg[1],
 				       MIN((kernel_ulong_t) tcp->u_rval,
-					   tcp->u_arg[2]));
+					   tcp->u_arg[2]),
+				       0, 0);
 		}
 
 		/* len */
@@ -364,14 +369,31 @@ SYS_FUNC(recvfrom)
 			set_tcb_priv_ulong(tcp, ulen);
 		}
 	} else {
+		ulen = get_tcb_priv_ulong(tcp);
+		const bool has_rlen =
+			fetch_socklen(tcp, &rlen, tcp->u_arg[4], tcp->u_arg[5]);
+
 		/* buf */
 		tprints_arg_next_name("buf");
 		if (syserror(tcp)) {
 			printaddr(tcp->u_arg[1]);
 		} else {
+			int src_addrlen = 0;
+			/*
+			 * Exclude MSG_ERRQUEUE and known-truncated receives
+			 * (MSG_TRUNC with real datagram length > buf_len).
+			 */
+			if (has_rlen
+			    && !(tcp->u_arg[3] & MSG_ERRQUEUE)
+			    && !((tcp->u_arg[3] & MSG_TRUNC)
+				 && (kernel_ulong_t) tcp->u_rval
+				    > tcp->u_arg[2]))
+				src_addrlen = ulen > rlen ? rlen : ulen;
 			decode_sockbuf(tcp, tcp->u_arg[0], tcp->u_arg[1],
 				       MIN((kernel_ulong_t) tcp->u_rval,
-					   tcp->u_arg[2]));
+					   tcp->u_arg[2]),
+				       src_addrlen > 0 ? tcp->u_arg[4] : 0,
+				       src_addrlen);
 		}
 
 		/* len */
@@ -382,9 +404,7 @@ SYS_FUNC(recvfrom)
 		tprints_arg_next_name("flags");
 		printflags(msg_flags, tcp->u_arg[3], "MSG_???");
 
-		ulen = get_tcb_priv_ulong(tcp);
-
-		if (!fetch_socklen(tcp, &rlen, tcp->u_arg[4], tcp->u_arg[5])) {
+		if (!has_rlen) {
 			/* src_addr */
 			tprints_arg_next_name("src_addr");
 			printaddr(tcp->u_arg[4]);

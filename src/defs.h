@@ -941,6 +941,7 @@ extern const char *xlookup_le(const struct xlat *, uint64_t *);
 extern uint64_t xrlookup(const struct xlat *, const char *, uint64_t);
 
 const struct xlat *genl_families_xlat(struct tcb *tcp);
+bool genl_families_xlat_update(uint16_t id, const char *name, size_t name_len);
 
 extern unsigned long get_pagesize(void);
 extern int next_set_bit_with_wordsize(const void *bit_array, unsigned cur_bit,
@@ -1424,8 +1425,15 @@ extern const char *get_sockaddr_by_inode(struct tcb *, int fd, unsigned long ino
  */
 extern void print_dirfd(struct tcb *, int);
 
+enum nlmsg_origin {
+	NLMSG_ORIGIN_UNVERIFIED,
+	NLMSG_ORIGIN_KERNEL,
+};
+
 extern int
 decode_sockaddr(struct tcb *, kernel_ulong_t addr, int addrlen);
+extern enum nlmsg_origin
+get_sockaddr_nl_origin(struct tcb *, kernel_ulong_t addr, int addrlen);
 
 extern void printuid(const unsigned int);
 extern void printgid(const unsigned int);
@@ -1461,7 +1469,8 @@ iov_decode_str(struct tcb *, kernel_ulong_t addr, kernel_ulong_t size,
  */
 #define DECODE_NETLINK_FRAMING_UNKNOWN ((kernel_ulong_t) -1)
 extern kernel_ulong_t
-decode_netlink(struct tcb *, int fd, kernel_ulong_t addr, kernel_ulong_t len);
+decode_netlink(struct tcb *, int fd, kernel_ulong_t addr, kernel_ulong_t len,
+	       enum nlmsg_origin origin);
 
 extern void tprint_open_modes(unsigned int);
 extern const char *sprint_open_modes(unsigned int);

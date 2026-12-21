@@ -1180,3 +1180,18 @@ decode_sockaddr(struct tcb *const tcp, const kernel_ulong_t addr, int addrlen)
 
 	return addrbuf.sa.sa_family;
 }
+
+enum nlmsg_origin
+get_sockaddr_nl_origin(struct tcb *const tcp, const kernel_ulong_t addr,
+		       const int addrlen)
+{
+	struct sockaddr_nl sa;
+
+	if (addr && addrlen >= (int) sizeof(sa)
+	    && umove(tcp, addr, &sa) == 0
+	    && sa.nl_family == AF_NETLINK
+	    && sa.nl_pid == 0)
+		return NLMSG_ORIGIN_KERNEL;
+
+	return NLMSG_ORIGIN_UNVERIFIED;
+}

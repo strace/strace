@@ -19,6 +19,8 @@
 # undef NLA_HDRLEN
 # define NLA_HDRLEN ((unsigned int) NLA_ALIGN(sizeof(struct nlattr)))
 
+extern enum nlmsg_origin get_nlmsg_origin(void);
+
 static inline bool
 is_nlmsg_ok(const struct nlmsghdr *const nlh, const ssize_t len)
 {

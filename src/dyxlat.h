@@ -10,13 +10,14 @@
 #ifndef STRACE_DYXLAT_H
 # define STRACE_DYXLAT_H
 
+# include <stdbool.h>
 # include <stddef.h>
 # include <stdint.h>
 # include "xlat.h"
 
 struct dyxlat;
 
-struct dyxlat *dyxlat_alloc(size_t nmemb, enum xlat_type type);
+struct dyxlat *dyxlat_alloc(size_t nmemb, enum xlat_type type, bool bijective);
 void dyxlat_free(struct dyxlat *);
 const struct xlat *dyxlat_get(const struct dyxlat *);
 void dyxlat_add_pair(struct dyxlat *, uint64_t val, const char *str,

@@ -701,6 +701,7 @@ netlink_netfilter-Xraw
 netlink_netfilter-Xverbose
 netlink_netlink_diag
 netlink_nlctrl
+netlink_nlctrl-dyn
 netlink_nlctrl_recv_ops
 netlink_protocol
 netlink_route
