@@ -938,13 +938,13 @@ printleader(struct tcb *tcp)
 		struct timespec ts;
 		clock_gettime(CLOCK_MONOTONIC, &ts);
 
-		static struct timespec ots;
-		if (ots.tv_sec == 0 && ots.tv_nsec == 0)
-			ots = ts;
+		struct timespec *const ots = &tcp->rts;
+		if (ots->tv_sec == 0 && ots->tv_nsec == 0)
+			*ots = ts;
 
 		struct timespec dts;
-		ts_sub(&dts, &ts, &ots);
-		ots = ts;
+		ts_sub(&dts, &ts, ots);
+		*ots = ts;
 
 		tprintf_string("%s%6ld",
 			       tflag_format ? "(+" : "", (long) dts.tv_sec);

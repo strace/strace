@@ -1204,6 +1204,7 @@ sigreturn
 sigsuspend
 sleep
 sleep-timing
+sleep-timing-r-multi
 so_error
 so_linger
 so_peercred

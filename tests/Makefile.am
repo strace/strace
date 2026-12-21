@@ -435,6 +435,7 @@ check_PROGRAMS = $(PURE_EXECUTABLES) \
 	signal_receive--pidns-translation \
 	sleep \
 	sleep-timing \
+	sleep-timing-r-multi \
 	so_peercred--pidns-translation \
 	sockopt-orig_dst-success \
 	sockopt-sol_socket-success \
@@ -772,6 +773,7 @@ MISC_TESTS = \
 	strace-log-merge-suffix.test \
 	strace-p-Y-p.test \
 	strace-r.test \
+	strace-r-multi.test \
 	strace-self.test \
 	strace-t.test \
 	strace-tt.test \
