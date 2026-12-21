@@ -130,7 +130,7 @@ main(int argc, char *argv[])
 	if (pipe(pfd))
 		perror_msg_and_fail("pipe");
 
-#if TEST_CASE == TC_A2V_ZERO || \
+# if TEST_CASE == TC_A2V_ZERO || \
       TEST_CASE == TC_A4V_ZERO || \
       TEST_CASE == TC_A6V_ZERO
 	static const char data[] = "01234567";
@@ -142,13 +142,13 @@ main(int argc, char *argv[])
 	const long long int *off_in = NULL;
 	const long long int *off_out = NULL;
 	unsigned int flags = 0;
-# if TEST_CASE == TC_A2V_ZERO
+#  if TEST_CASE == TC_A2V_ZERO
 	off_in = (const long long int *) (uintptr_t) -1;
-# elif TEST_CASE == TC_A4V_ZERO
+#  elif TEST_CASE == TC_A4V_ZERO
 	off_out = (const long long int *) (uintptr_t) -1;
-# else
+#  else
 	flags = 0x80000000U;
-# endif
+#  endif
 
 	k_splice(file_fd, off_in, pfd[1], off_out, 3, flags);
 	printf("splice(%d, NULL, %d, NULL, 3, 0)"
@@ -165,7 +165,7 @@ main(int argc, char *argv[])
 					   " the expected 3 bytes");
 	}
 
-#elif TEST_CASE == TC_A5V_A2M
+# elif TEST_CASE == TC_A5V_A2M
 	static const char file_data[] = "POKEAAAA";
 	if (write(file_fd, file_data, sizeof(file_data) - 1) !=
 	    sizeof(file_data) - 1)
@@ -195,7 +195,7 @@ main(int argc, char *argv[])
 					   (int) n, rbuf);
 	}
 
-#elif TEST_CASE == TC_A5V_ERROR || TEST_CASE == TC_A5V_RETVAL
+# elif TEST_CASE == TC_A5V_ERROR || TEST_CASE == TC_A5V_RETVAL
 	static const char data[] = "0123456789abcdef";
 	const unsigned int data_size = sizeof(data) - 1;
 	if (write(file_fd, data, data_size) != data_size)
@@ -224,19 +224,19 @@ main(int argc, char *argv[])
 		if (offset != 0)
 			error_msg_and_fail("suppressed splice changed the file"
 					   " offset");
-# if TEST_CASE == TC_A5V_ERROR
+#  if TEST_CASE == TC_A5V_ERROR
 		if (splice_rc != -1 || splice_errno != EISDIR)
 			error_msg_and_fail("expected EISDIR, got %s", errstr);
-# else
+#  else
 		if (splice_rc != 42)
 			error_msg_and_fail("expected injected return value 42"
 					   ", got %s", errstr);
-# endif
+#  endif
 	} else if (splice_rc != data_size) {
 		error_msg_and_fail("expected %u bytes, got %s", data_size, errstr);
 	}
 
-#elif TEST_CASE == TC_A5V_LEN
+# elif TEST_CASE == TC_A5V_LEN
 	static const char data[] = "0123456789abcdef";
 	enum {
 		data_size = sizeof(data) - 1,
@@ -272,7 +272,7 @@ main(int argc, char *argv[])
 			error_msg_and_fail("data mismatch");
 	}
 
-#else /* TC_A1A6V .. TC_A3V */
+# else /* TC_A1A6V .. TC_A3V */
 	static const char data[] = "0123456789abcdef";
 	if (write(file_fd, data, sizeof(data) - 1) != sizeof(data) - 1)
 		perror_msg_and_fail("write");
@@ -281,7 +281,7 @@ main(int argc, char *argv[])
 
 	k_splice(file_fd, NULL, pfd[1], NULL, sizeof(data) - 1, 0);
 
-# if TEST_CASE == TC_A1A6V_MAX32
+#  if TEST_CASE == TC_A1A6V_MAX32
 	/*
 	 * All 6 args set to 32-bit boundary values:
 	 * arg1=0x7fffffff, arg2=0x80000000,
@@ -301,7 +301,7 @@ main(int argc, char *argv[])
 		error_msg_and_fail("expected EBADF for injected fds, got %s",
 				   errstr);
 
-# elif TEST_CASE == TC_A1A6V_MAX64
+#  elif TEST_CASE == TC_A1A6V_MAX64
 	/*
 	 * All 6 args set to 64-bit values (64-bit only):
 	 * arg1=0x100000000, arg2=0x200000000,
@@ -320,7 +320,7 @@ main(int argc, char *argv[])
 		error_msg_and_fail("expected failure for injected args, got %s",
 				   errstr);
 
-# elif TEST_CASE == TC_A1A6V_NEG
+#  elif TEST_CASE == TC_A1A6V_NEG
 	/*
 	 * All 6 args set to distinct negative values:
 	 * arg1=-1, arg2=-2, arg3=-3, arg4=-4, arg5=-5, arg6=-6
@@ -342,7 +342,7 @@ main(int argc, char *argv[])
 		error_msg_and_fail("expected failure for injected args, got %s",
 				   errstr);
 
-# elif TEST_CASE == TC_A1V_BADFD
+#  elif TEST_CASE == TC_A1V_BADFD
 	printf("splice(%d, NULL, %d, NULL, 16, 0) = %s (INJECTED: args)\n",
 	       2147483647, pfd[1], errstr);
 
@@ -350,7 +350,7 @@ main(int argc, char *argv[])
 		error_msg_and_fail("expected EBADF for injected fd, got %s",
 				   errstr);
 
-# elif TEST_CASE == TC_A2A6V_MAX32
+#  elif TEST_CASE == TC_A2A6V_MAX32
 	printf("splice(%d, 0x80000000, -2, 0xffffffff, 3735928559"
 	       ", SPLICE_F_MOVE|SPLICE_F_NONBLOCK|SPLICE_F_MORE|SPLICE_F_GIFT)"
 	       " = %s (INJECTED: args)\n",
@@ -359,7 +359,7 @@ main(int argc, char *argv[])
 		error_msg_and_fail("expected EBADF for injected fd, got %s",
 				   errstr);
 
-# elif TEST_CASE == TC_A2A6V_MAX64
+#  elif TEST_CASE == TC_A2A6V_MAX64
 	printf("splice(%d, 0x200000000, -1, 0x8000000000000000"
 	       ", 18446744073709551615"
 	       ", SPLICE_F_NONBLOCK|SPLICE_F_MORE|SPLICE_F_GIFT|0xfffffff0)"
@@ -369,7 +369,7 @@ main(int argc, char *argv[])
 		error_msg_and_fail("expected failure for injected args, got %s",
 				   errstr);
 
-# elif TEST_CASE == TC_A2A6V_NEG
+#  elif TEST_CASE == TC_A2A6V_NEG
 	printf("splice(%d, %#" PRI_klx ", -3, %#" PRI_klx ", %" PRI_klu
 	       ", SPLICE_F_NONBLOCK|SPLICE_F_GIFT|%#x)"
 	       " = %s (INJECTED: args)\n",
@@ -383,7 +383,7 @@ main(int argc, char *argv[])
 		error_msg_and_fail("expected failure for injected args, got %s",
 				   errstr);
 
-# elif TEST_CASE == TC_A3V_BADFD
+#  elif TEST_CASE == TC_A3V_BADFD
 	printf("splice(%d, NULL, %d, NULL, 16, 0) = %s (INJECTED: args)\n",
 	       file_fd, 2147483647, errstr);
 
@@ -391,9 +391,9 @@ main(int argc, char *argv[])
 		error_msg_and_fail("expected EBADF for injected fd, got %s",
 				   errstr);
 
-# endif /* TC_A1A6V .. TC_A3V */
+#  endif /* TC_A1A6V .. TC_A3V */
 
-#endif /* TC_A2V .. TC_A6V / TC_A5V_A2M / TC_A5V vs. the rest */
+# endif /* TC_A2V .. TC_A6V / TC_A5V_A2M / TC_A5V vs. the rest */
 
 	puts("+++ exited with 0 +++");
 

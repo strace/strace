@@ -1459,7 +1459,7 @@ iov_decode_str(struct tcb *, kernel_ulong_t addr, kernel_ulong_t size,
  *                                   iovec buffers should be printed as
  *                                   raw bytes.
  */
-#define DECODE_NETLINK_FRAMING_UNKNOWN ((kernel_ulong_t) -1)
+# define DECODE_NETLINK_FRAMING_UNKNOWN ((kernel_ulong_t) -1)
 extern kernel_ulong_t
 decode_netlink(struct tcb *, int fd, kernel_ulong_t addr, kernel_ulong_t len);
 
