@@ -3,7 +3,7 @@
  *
  * Copyright (c) 2013-2017 Dmitry V. Levin <ldv@strace.io>
  * Copyright (c) 2016 Fabien Siron <fabien.siron@epita.fr>
- * Copyright (c) 2016-2020 The strace developers.
+ * Copyright (c) 2016-2026 The strace developers.
  * All rights reserved.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later

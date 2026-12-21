@@ -1,7 +1,7 @@
 /*
  * Decoders of linux/fs.h 0x15 ioctl commands.
  *
- * Copyright (c) 2025 The strace developers.
+ * Copyright (c) 2025-2026 The strace developers.
  * All rights reserved.
  *
  * SPDX-License-Identifier: LGPL-2.1-or-later

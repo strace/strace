@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2017-2021 The strace developers.
+ * Copyright (c) 2017-2026 The strace developers.
  *
  * SPDX-License-Identifier: LGPL-2.1-or-later
  */
