@@ -1,4 +1,4 @@
-Noteworthy changes in release ?.? (????-??-??)
+Noteworthy changes in release 7.4 (2026-12-22)
 ==============================================
 
 * Improvements
@@ -7,40 +7,57 @@ Noteworthy changes in release ?.? (????-??-??)
   * Enhanced poke_enter option for --inject to allow setting syscall argument
     values in addition to poking memory.  Argument value changes are not
     supported for decoded multiplexed system calls.
-  * Implemented decoding of BPF_OBJ_GET_INFO_BY_FD for BPF links created by
-    BPF_LINK_CREATE.
   * Implemented printing of network interface name for /dev/net/tun in -yy mode.
   * Implemented decoding of SO_ORIGINAL_DST and IP6T_SO_ORIGINAL_DST socket
     options.
   * Implemented decoding of SO_PASSPIDFD_THREAD and SO_PEERPIDFD_THREAD socket
     options and SCM_PIDFD_THREAD control messages.
+  * Implemented decoding of the PACKET_FANOUT socket option.
+  * Undecoded socket control-message tails are now printed as hex bytes
+    instead of an address, subject to the string length limit.
+  * Implemented decoding of BPF_PROG_STREAM_OPEN and symbolic stream IDs
+    for BPF_PROG_STREAM_READ_BY_FD.
+  * Updated decoding of BPF struct_ops queries and links.
+  * Updated decoding of eBPF unwind instruction selectors.
   * Implemented decoding of Landlock namespace and capability permissions
     and rules.
+  * Implemented decoding of extended io_uring registered buffer updates.
+  * Updated decoding of struct perf_event_attr.
   * Implemented decoding of the NL_POLICY_TYPE_ATTR_BYTE_ORDER Netlink
     policy attribute.
-  * Implemented decoding of NLMSGERR_ATTR_POLICY in Netlink extended ACKs.
-  * Implemented decoding of missing-attribute diagnostics in Netlink
-    extended ACKs.
-  * Implemented symbolic status and extended ACK decoding in NLMSG_DONE
-    messages.
+  * Netlink extended ACKs now decode NLMSGERR_ATTR_POLICY and
+    missing-attribute diagnostics.  NLMSG_DONE messages now show symbolic
+    status values and decode extended ACK attributes.
   * Implemented decoding of the IFLA_PACING_OFFLOAD Netlink attribute.
   * Implemented decoding of link-layer multicast addresses in AF_PACKET
     RTM_GETMULTICAST messages.
   * Netlink diagnostics now list multicast group IDs directly.
   * Implemented decoding of the Netfilter batch generation ID attribute.
-  * Implemented decoding of extended io_uring registered buffer updates.
-  * Updated decoding of struct perf_event_attr.
-  * Implemented decoding of the PACKET_FANOUT socket option.
-  * Implemented decoding of BPF_PROG_STREAM_OPEN.
-  * Updated decoding of BPF struct_ops queries and links, program stream IDs,
-    and eBPF unwind instruction selectors.
   * Updated lists of AUDIT_*, CLOSE_RANGE_*, ETHTOOL_*, IFA_*, IFLA_*, IORING_*,
     KEY_*, KVM_*, LANDLOCK_*, NL80211_*, NL_POLICY_*, OPEN_TREE_*, PERF_*,
     SCM_*, SECCOMP_*, SO_*, and V4L2_* constants.
   * Updated lists of ioctl commands from Linux 7.4.
 
 * Bug fixes
-  * Fixed decoding of Netlink messages split across multiple iovec buffers.
+  * With --seccomp-bpf, strace now attempts to clear CLONE_UNTRACED in
+    clone and clone3 to keep children traced.  Successful changes are
+    marked (SANITIZED); if clearing the flag fails, strace reports a
+    diagnostic and an untraced child may still inherit the seccomp filter.
+  * Fixed a tracing failure during process termination caused by mistaking
+    an unavailable signal-delivery-stop for a group-stop.
+  * Fixed -yy PTY endpoint annotations for file descriptors belonging to
+    another process in kcmp and pidfd_getfd.
+  * Fixed stray closing brackets in the ready-descriptor summary for
+    select and related system calls.
+  * Fixed duplicate argument names for times and get_thread_area under
+    -N/--arg-names.
+  * Fixed string output to preserve a NUL at the -s truncation boundary
+    and print the truncation ellipsis.
+  * Fixed scaling of fractional seconds in clock tick comments.
+  * Fixed BPF_OBJ_GET_INFO_BY_FD decoding for link descriptors returned by
+    BPF_LINK_CREATE.
+  * Netlink message continuations in later iovec buffers are now printed
+    as hex bytes instead of being mistaken for new messages.
   * Fixed decoding of Netlink extended ACK attributes after a padded request.
   * Corrected printing of Netlink port IDs as unsigned values without PID
     namespace translation.
@@ -52,25 +69,17 @@ Noteworthy changes in release ?.? (????-??-??)
   * Corrected decoding of pacing horizons, nexthop packet counters, and
     devlink port handles in Netlink messages.
   * Traffic-control Netlink messages now show both flag values and selectors.
+  * Corrected bridge MDB address decoding and request attribute decoding.
   * Corrected decoding of INET diagnostic bytecode and protocol overrides.
-    Raw socket lookups and destroy requests now show the underlying protocol.
-  * INET diagnostic replies now show BPF storage values as raw bytes, and
-    SMC diagnostics no longer truncate socket addresses.
+    Raw socket lookups and destroy requests now show the underlying protocol,
+    and INET diagnostic replies show BPF storage values as raw bytes.
+  * SMC diagnostics no longer truncate socket addresses.
   * Generic Netlink controller messages are decoded even when other family
     names are unavailable.
     Advertised operations now use the correct command names regardless of
     attribute order.
-  * Corrected address decoding in bridge MDB Netlink entries.
-  * Corrected attribute decoding in bridge MDB Netlink requests.
   * Corrected res_id decoding in nftables Netlink messages and batch headers.
-  * Fixed a tracing failure during process termination caused by mistaking
-    an unavailable signal-delivery-stop for a group-stop.
-  * Fixed -yy PTY endpoint annotations for file descriptors belonging to another
-    process in kcmp and pidfd_getfd.
-  * Prevented CLONE_UNTRACED children from escaping --seccomp-bpf tracing
-    and inheriting a seccomp filter without a tracer.
   * Fixed syscall identification when attaching to Alpha tracees.
-  * Fixed scaling of fractional seconds in clock tick comments.
   * Fixed builds with older termcap headers.
 
 Noteworthy changes in release 7.3 (2026-10-22)
