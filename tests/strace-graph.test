@@ -125,17 +125,37 @@ done
 # A child forked by a worker thread is shown under the process that owns the
 # thread; the thread itself is not shown.
 for opt in '' -t; do
-	run_strace -f -q $opt ../fork-in-thread
-	perl -w "$graph" "$LOG" > "$OUT" 2> "$EXP" ||
-		fail_ "strace-graph $opt (thread) failed"
-	[ ! -s "$EXP" ] ||
-		dump_log_and_fail_with "strace-graph $opt (thread) printed warnings: $(cat "$EXP")"
-	grep -E -q "^ $pid_re fork-in-thread\(\.\./fork-in-thread\)$" "$OUT" ||
-		dump_log_and_fail_with "strace-graph $opt (thread): no fork-in-thread root: $(cat "$OUT")"
-	grep -E -q '^  `-- '"$pid_re fork-in-thread child$" "$OUT" &&
-		[ "$(wc -l < "$OUT")" = 2 ] ||
-		dump_log_and_fail_with "strace-graph $opt: expected the child of the thread under its process: $(cat "$OUT")"
+	for xlat in abbrev raw verbose; do
+		run_strace -f -q $opt -X "$xlat" ../fork-in-thread
+		perl -w "$graph" "$LOG" > "$OUT" 2> "$EXP" ||
+			fail_ "strace-graph $opt -X $xlat (thread) failed"
+		[ ! -s "$EXP" ] ||
+			dump_log_and_fail_with "strace-graph $opt -X $xlat (thread) printed warnings: $(cat "$EXP")"
+		grep -E -q "^ $pid_re fork-in-thread\(\.\./fork-in-thread\)$" "$OUT" ||
+			dump_log_and_fail_with "strace-graph $opt -X $xlat (thread): no fork-in-thread root: $(cat "$OUT")"
+		grep -E -q '^  `-- '"$pid_re fork-in-thread child$" "$OUT" &&
+			[ "$(wc -l < "$OUT")" = 2 ] ||
+			dump_log_and_fail_with "strace-graph $opt -X $xlat: expected the child of the thread under its process: $(cat "$OUT")"
+	done
 done
+
+# Numeric clone flags and clone3 flags both distinguish threads from
+# subprocesses.  The latter must remain visible.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1) = 0
+100 clone(child_stack=0x1, flags=0x10900|0) = 101
+100 clone3({flags=0x10900 /* CLONE_VM|CLONE_SIGHAND|CLONE_THREAD */, exit_signal=0}, 88) = 102
+101 clone(child_stack=NULL, flags=0x1200000|17) = 103
+103 execve("/bin/first", ["first"], 0x1) = 0
+102 clone3({flags=0x1200000, exit_signal=17}, 88) = 104
+104 execve("/bin/second", ["second"], 0x1) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 103 first
+  `-- 104 second
+__EOF__
+check_graph "numeric clone flags hid the wrong tasks"
 
 # An early thread's forks survive its exit, but a later process reusing
 # its TID belongs to the process that forked it.

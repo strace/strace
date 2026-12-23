@@ -406,6 +406,20 @@ sub execveat_check_only {
     return $flags =~ /^(?:\w+\|)*AT_EXECVE_CHECK(?:\|\w+)*$/;
 }
 
+sub clone_is_thread {
+    my ($args) = @_;
+    # Stop before the optional xlat comment.  Legacy clone may append
+    # the exit signal to the flag word with a pipe.
+    my ($flags) = $args =~ /(?:^|, |\{)flags=([^,}\s]+)/;
+    return 0 if not defined $flags;
+    return 1 if grep { $_ eq 'CLONE_THREAD' } split /\|/, $flags;
+    if ($flags =~ /^0x([[:xdigit:]]+)(?:\||$)/) {
+	no warnings 'portable';
+	return hex($1) & 0x10000; # CLONE_THREAD
+    }
+    return 0;
+}
+
 sub handle_trace {
     my ($pid, $call, $args, $result, $time, $owner) = @_;
     my $active = $running_fqname{$pid};
@@ -460,7 +474,7 @@ sub handle_trace {
 	return if $result !~ /^[1-9][0-9]*$/;
 
 	my $result_fqname = delete $unparented{$result};
-	if ($args =~ /\bCLONE_THREAD\b/) {
+	if (($call eq 'clone' || $call eq 'clone3') and clone_is_thread($args)) {
 	    attach_thread($result, $pid_fqname, $result_fqname);
 	    return;
 	}
