@@ -157,6 +157,8 @@ sub parse_one {
 	return (hex $1, $in);
     } elsif ($in =~ s/^(\d+)//) {
 	return (int $1, $in);
+    } elsif ($in =~ s/^NULL\b//) {
+	return ("NULL", $in);
     } else {
 	print STDERR "$0: $ARGV: $.: unrecognized element.\n";
 	return (undef, $in);
@@ -164,7 +166,7 @@ sub parse_one {
 }
 
 sub parseargs {
-    my ($in) = @_;
+    my ($in, $limit) = @_;
     my @args = ();
     my $tmp;
 
@@ -217,6 +219,7 @@ sub parseargs {
 	    print STDERR "$0: $ARGV: $.: missing comma.\n";
 	    return undef;
 	}
+	last if @args == $limit;
     }
     return @args;
 }
@@ -325,6 +328,18 @@ sub handoff_exec {
     return $owner;
 }
 
+sub execveat_check_only {
+    my ($args) = @_;
+    # The flags are last, even on the unfinished entry line.  Strip the
+    # optional verbose xlat comment before interpreting the flag word.
+    my ($flags) = $args =~ /, ([^,]*?)(?: \/\*[^*]*\*\/)?$/;
+    return 0 if not defined $flags;
+    if ($flags =~ /^0x([[:xdigit:]]+)$/) {
+	return hex($1) & 0x10000; # AT_EXECVE_CHECK
+    }
+    return $flags =~ /^(?:\w+\|)*AT_EXECVE_CHECK(?:\|\w+)*$/;
+}
+
 sub handle_trace {
     my ($pid, $call, $args, $result, $time, $owner) = @_;
     my $active = $running_fqname{$pid};
@@ -345,15 +360,32 @@ sub handle_trace {
 	}
     }
 
-    if ($call eq 'execve') {
+    if ($call eq 'execve' || $call eq 'execveat') {
 	return if $result ne '0';
+	return if $call eq 'execveat' and execveat_check_only($args);
 
 	# Exec discards siblings even when no PID change is reported.
 	retire_tasks($pid_fqname, $pid);
 
-	my ($filename, $argv) = parseargs($args);
+	if ($call eq 'execveat') {
+	    # Skip dirfd, including optional fd and xlat annotations.
+	    unless ($args =~ s{^(?:AT_FDCWD|-?\d+)(?: /\*.*?\*/)?(?:<[^>]*>)?, }{}) {
+		print STDERR "$0: $ARGV: $.: cannot parse execveat dirfd.\n";
+		return;
+	    }
+	}
+	# Environment and flags are not used in the graph.
+	my ($filename, $argv) = parseargs($args, 2);
+	return if not defined $filename or not defined $argv;
+	$argv = [] if $argv eq 'NULL';
+	return if ref $argv ne 'ARRAY';
+
+	# An execveat with AT_EMPTY_PATH can name the executable by fd alone.
+	# With no basename, show argv[0] if available, or "(anon)" otherwise.
 	my ($basename) = $filename =~ m/([^\/]*)$/;
-	if ($basename ne $$argv[0]) {
+	if (not @$argv) {
+	    push @$argv, length($basename) ? $basename : '(anon)';
+	} elsif (length($basename) and $basename ne $$argv[0]) {
 	    $$argv[0] = "$basename($$argv[0])";
 	}
 	push @{$pr{$pid_fqname}{seq}}, ['EXEC', $filename, $argv];

@@ -2,6 +2,7 @@ Noteworthy changes in release ?.? (????-??-??)
 ==============================================
 
 * Improvements
+  * strace-graph now shows program replacements made by execveat.
 
 * Bug fixes
   * Fixed strace-graph parsing of current strace output, including

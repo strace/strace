@@ -294,11 +294,13 @@ mv "$OUT" "$LOG"
 check_graph "last task exit did not end the process"
 
 # In a quiet trace the leader's own successful exec is the only indication
-# that its sibling is gone.  A failed exec must leave the sibling alive.
+# that its sibling is gone.  A failed exec or a permission check must
+# leave the sibling alive.
 cat > "$LOG" <<'__EOF__'
 100 execve("/bin/root", ["root"], 0x1) = 0
 100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
 100 execve("/bin/missing", ["missing"], 0x1) = -1 ENOENT (No such file or directory)
+100 execveat(AT_FDCWD, "/bin/new", ["new"], NULL, AT_EXECVE_CHECK) = 0
 101 fork() = 102
 102 execve("/bin/first", ["first"], 0x1) = 0
 100 execve("/bin/new", ["new"], 0x1) = 0
@@ -361,3 +363,25 @@ mv "$OUT" "$LOG"
 sed '/^ 100-36000 worker$/d' "$EXP" > "$OUT"
 mv "$OUT" "$EXP"
 check_graph "worker exec handoff lost when exec was filtered out"
+
+# execveat uses a dirfd before the path and accepts an empty path.
+cat > "$LOG" <<'__EOF__'
+100 execveat(AT_FDCWD, "/bin/root", ["root"], NULL, 0) = 0
+100 execveat(AT_FDCWD, "/bin/missing", ["missing"], NULL, 0) = -1 ENOENT (No such file or directory)
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+101 execveat(3</bin/worker>, "", ["worker", "arg"], NULL, AT_EMPTY_PATH <pid changed to 100 ...>
+100 +++ superseded by execve in pid 101 +++
+100 <... execveat resumed>) = 0
+100 execveat(AT_FDCWD, "/bin/check", ["check"], NULL, AT_SYMLINK_NOFOLLOW|AT_EXECVE_CHECK) = 0
+100 execveat(-100, "/bin/check", ["check"], NULL, 0x10000) = 0
+100 execveat(-100 /* AT_FDCWD */</cwd>, "/bin/check", ["check"], NULL, 0x10000 /* AT_EXECVE_CHECK */) = 0
+100 execveat(-100 /* AT_FDCWD */</cwd>, "/bin/true", ["true", "AT_EXECVE_CHECK"], NULL, 0) = 0
+100 execveat(AT_FDCWD, "/bin/final", NULL, NULL, 0) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+ 100 worker arg
+ 100 true AT_EXECVE_CHECK
+ 100 final
+__EOF__
+check_graph "execveat was not recorded in the process history"
