@@ -39,8 +39,33 @@ characters; don't break URLs, paths, or code excerpts just to fit.
   on continuation lines, as shown above.
 - Start descriptions with a capitalized imperative verb and end them
   with a period. Use “Likewise.” only if the same change applies.
-- Update [`NEWS`](../NEWS) for user-visible changes and list it in the
-  message. Follow the wording and grouping of nearby entries.
+- Follow [the NEWS guidelines](#what-belongs-in-news) and list `NEWS`
+  in the commit message when the commit changes it.
+
+## What Belongs in NEWS
+
+Add a [`NEWS`](../NEWS) entry for each noteworthy change that users,
+builders, or packagers will notice in the release. Describe the outcome
+and when it applies. Do not include implementation details in `NEWS`.
+Leave `NEWS` unchanged if no change meets this standard.
+
+## Reviewing NEWS
+
+Before submitting, compare the full series diff with its `NEWS` diff,
+even if the latter is empty. Add missing entries, remove internal
+details, combine overlapping entries, and verify claims against the
+base. Where practical, use regression tests to compare the relevant
+behavior on the base and the series tip. Follow the wording and
+grouping of nearby entries. Fold corrections into the relevant commits.
+
+From the repository root:
+
+```sh
+git diff origin/master...HEAD
+git diff origin/master...HEAD -- NEWS
+```
+
+Use the actual target branch instead of `origin/master` if it differs.
 
 ## Common Patterns
 

@@ -113,7 +113,9 @@ All new features and bug fixes must include tests. See
 
 All changes must be documented:
 
-- **NEWS file**: Update `NEWS` for all user-visible changes (new syscalls, new options, bug fixes affecting output)
+- **Release notes (`NEWS`)**: Record noteworthy user-visible outcomes,
+  not implementation details.
+  See [what belongs in NEWS](doc/COMMIT-MESSAGES.md#what-belongs-in-news).
 - **Man page**: Update `doc/strace.1.in` for any command-line interface changes
 - **Help output**: New options must appear in both `-h` output and the man page
 
@@ -134,7 +136,8 @@ GitHub pull requests are the primary method for contributing code:
 - Ensure all commits follow the commit message format
 - Verify the branch builds and tests pass
 - Include tests for new features or bug fixes
-- Update NEWS and documentation as needed
+- Review the series against the [NEWS guidelines](doc/COMMIT-MESSAGES.md#reviewing-news)
+  and update other documentation as needed
 
 ### Via Mailing List (Alternative)
 
@@ -194,7 +197,8 @@ git format-patch -1 HEAD -v3    # Third version, etc.
 - [ ] Tests pass: `make -j$(nproc) check`
 - [ ] Relevant tests run for your changes: `make check TESTS=<your-test>`
 - [ ] Commit message follows format in doc/COMMIT-MESSAGES.md
-- [ ] NEWS file updated (if user-visible change)
+- [ ] Reviewed `NEWS` against the full series: noteworthy user-visible
+  changes are covered, and implementation details are omitted
 - [ ] Man page updated (if interface change): doc/strace.1.in
 - [ ] Tests included (for new features or bug fixes)
 - [ ] No compiler warnings introduced

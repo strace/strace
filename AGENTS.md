@@ -80,4 +80,4 @@ Keep existing `Assisted-by` trailers and do not add an identical one
 twice.
 
 Reference kernel commits when updating for kernel changes.
-Update `NEWS` for user-visible changes.
+Update `NEWS` for [noteworthy user-visible changes](doc/COMMIT-MESSAGES.md#what-belongs-in-news).
