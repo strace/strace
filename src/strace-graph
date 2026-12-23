@@ -28,6 +28,8 @@ my $floatform;
 my $scale_factor = 3.5;
 # Active TIDs, including hidden workers, mapped to their process lifetime.
 my %running_fqname;
+# A leader that called exit may still have workers whose clones were filtered.
+my %exited_leader;
 
 while (<>) {
     my ($pid, $call, $args, $result, $time, $time_spent);
@@ -271,6 +273,7 @@ my %unparented;
 
 sub register_task {
     my ($tid, $owner) = @_;
+    delete $exited_leader{$tid};
     $pr{$owner}{tasks}{$tid} = 1;
     $running_fqname{$tid} = $owner;
     # A worker can start a syscall before the creating clone returns.
@@ -325,6 +328,7 @@ sub attach_thread {
     if (not $group_exit and $pr{$early}{group_exit}) {
 	finish_group($owner, $pr{$early}{end});
     }
+    delete $exited_leader{$tid} if ($exited_leader{$tid} // 0) == $early;
     delete $pr{$early};
 }
 
@@ -353,7 +357,9 @@ sub find_exec_workers {
 sub handoff_exec {
     my ($tid, $pid) = @_;
     my $owner = $running_fqname{$tid};
-    my $leader = $running_fqname{$pid};
+    # An explicit handoff can link an untracked worker to an exited leader.
+    # Markerless callers already know the worker and its lifetime.
+    my $leader = $running_fqname{$pid} // $exited_leader{$pid};
     if (defined $owner and defined $leader and $owner != $leader and
 	($unparented{$tid} // 0) == $owner) {
 	# The worker exec'd before we saw its creating clone return.
@@ -373,6 +379,7 @@ sub install_exec_leader {
     # A successful exec leaves just one task, now using the leader's PID.
     # Do not end the process lifetime, even if the old leader had exited.
     retire_tasks($owner);
+    delete $pr{$owner}{end};
     # Any pending call under this PID belongs to the displaced leader.
     delete $unfinished{$pid};
     register_task($pid, $owner);
@@ -465,17 +472,23 @@ sub handle_trace {
     } elsif ($call eq 'exit_group') {
 	finish_group($pid_fqname, $time);
     } elsif ($call eq '_exit' || $call eq 'exit') {
-	finish_task($pid, $time);
+	finish_task($pid, $time, 1);
     }
 }
 
 sub finish_task {
-    my ($pid, $time) = @_;
+    my ($pid, $time, $raw_exit) = @_;
+    # An exit or death summary confirms that the leader is gone, not
+    # merely waiting for its workers to exit or exec.
+    delete $exited_leader{$pid} unless $raw_exit;
     my $pid_fqname = delete $running_fqname{$pid};
     return if not defined $pid_fqname;
 
     # The leader can exit while other threads are still running.
     delete $pr{$pid_fqname}{tasks}{$pid};
+    if ($raw_exit and $pr{$pid_fqname}{leader} eq $pid) {
+	$exited_leader{$pid} = $pid_fqname;
+    }
     $pr{$pid_fqname}{end} = $time
 	if defined $time and not keys %{$pr{$pid_fqname}{tasks}};
 }
@@ -495,6 +508,8 @@ sub finish_group {
     # Quiet traces omit exit summaries.  Clear every TID now so that a
     # child reusing one can run before its parent's fork returns.
     retire_tasks($fqname);
+    my $leader = $pr{$fqname}{leader};
+    delete $exited_leader{$leader} if ($exited_leader{$leader} // 0) == $fqname;
     $pr{$fqname}{group_exit} = 1;
     $pr{$fqname}{end} = $time if defined $time;
 }

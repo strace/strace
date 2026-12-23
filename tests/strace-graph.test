@@ -437,3 +437,65 @@ $graph: $LOG: ambiguous start of resumed call on line 6
   \`-- 101 child
 __EOF__
 check_graph "ambiguous markerless worker exec should warn without guessing"
+
+# Clone calls can be absent from a filtered trace.  The explicit markers
+# still identify the process even if its leader has called exit.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x1) = 0
+100 10:00:07 exit(0) = ?
+101 10:00:08 execve("/bin/worker", ["worker"], 0x1 <pid changed to 100 ...>
+100 10:00:08 +++ superseded by execve in pid 101 +++
+100 10:00:08 <... execve resumed>) = 0
+100 10:00:14 +++ exited with 0 +++
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ [4] 100-36000 root
+ 100-36000 worker
+__EOF__
+check_graph "filtered clone lost an explicit handoff after leader exit"
+
+# A final exit summary closes the old lifetime.  A later handoff without
+# a visible creation call must not reopen it.
+sed '/^100 .* exit(0) = ?$/a\
+100 10:00:07 +++ exited with 0 +++
+' "$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+echo ' [2] 100-36000 root' > "$EXP"
+check_graph "filtered handoff reopened a lifetime after its exit summary"
+
+# Known workers may exit after the leader's exit call but before an
+# untracked worker takes over the group.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x1) = 0
+100 10:00:01 clone3({flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD}, 88) = 101
+102 10:00:02 gettid() = 102
+100 10:00:03 exit(0) = ?
+102 10:00:04 execve("/bin/worker", ["worker"], 0x1 <unfinished ...>
+101 10:00:07 +++ exited with 0 +++
+100 10:00:08 +++ superseded by execve in pid 102 +++
+100 10:00:08 <... execve resumed>) = 0
+100 10:00:14 +++ exited with 0 +++
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ [4] 100-36000 root
+ 100-36000 worker
+__EOF__
+check_graph "partly filtered clones lost an explicit handoff"
+
+# Reassignment of the old PID (here as a worker TID) also invalidates
+# the old leader record even if exit summaries were omitted.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1) = 0
+100 fork() = 200
+200 execve("/bin/helper", ["helper"], 0x1) = 0
+200 exit(0) = ?
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 200
+200 exit(0) = ?
+201 execve("/bin/worker", ["worker"], 0x1 <pid changed to 200 ...>
+200 <... execve resumed>) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  `-- 200 helper
+__EOF__
+check_graph "filtered handoff reopened a lifetime after its PID was reused"
