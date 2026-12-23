@@ -292,3 +292,72 @@ sed 's/^101 \(.*\) exit_group(0)/101 \1 exit(0)/; /+++ exited with 0 +++/d' \
 	"$LOG" > "$OUT"
 mv "$OUT" "$LOG"
 check_graph "last task exit did not end the process"
+
+# In a quiet trace the leader's own successful exec is the only indication
+# that its sibling is gone.  A failed exec must leave the sibling alive.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1) = 0
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+100 execve("/bin/missing", ["missing"], 0x1) = -1 ENOENT (No such file or directory)
+101 fork() = 102
+102 execve("/bin/first", ["first"], 0x1) = 0
+100 execve("/bin/new", ["new"], 0x1) = 0
+100 vfork( <unfinished ...>
+101 execve("/bin/child", ["child"], 0x1) = 0
+100 <... vfork resumed>) = 101
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 102 first
+ 100 new
+  `-- 101 child
+__EOF__
+check_graph "leader exec retired the wrong worker TIDs"
+
+# A worker that execs takes over the leader's PID, even if the leader
+# already exited.  Its former TID is then available for a new child.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x1 /* 1 vars */) = 0
+100 10:00:01 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+100 10:00:02 exit(0) = ?
+101 10:00:06 execve("/bin/worker", ["worker"], 0x1 /* 1 vars */ <pid changed to 100 ...>
+100 10:00:06 +++ superseded by execve in pid 101 +++
+100 10:00:06 <... execve resumed>) = 0
+100 10:00:07 vfork( <unfinished ...>
+101 10:00:07 execve("/bin/true", ["true"], 0x1 /* 1 vars */) = 0
+100 10:00:07 <... vfork resumed>) = 101
+101 10:00:07 exit_group(0) = ?
+100 10:00:08 exit_group(0) = ?
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ [2] 100-36000 root
+ 100-36000 worker
+  `-- [0] 101-36007 true
+__EOF__
+check_graph "worker exec split the process history"
+
+# The PID-change annotation also suffices without the superseded summary.
+sed '/+++ superseded by execve/d' "$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+check_graph "worker exec lost without the superseded summary"
+
+# When the exec start is already marked unfinished, only the summary
+# links it to the leader.  The leader can resume its own syscall first.
+sed -e 's/ <pid changed to 100 \.\.\.>/ <unfinished ...>/' \
+    -e 's/^100 10:00:02 exit(0) = ?$/100 10:00:02 pause( <unfinished ...>/' \
+    -e '/^101 .* execve.*<unfinished /a\
+100 10:00:06 <... pause resumed>) = ?\
+100 10:00:06 +++ superseded by execve in pid 101 +++
+' "$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+check_graph "worker exec lost after an unfinished start"
+
+# If the exec itself is filtered out, the summary still carries the handoff.
+sed -e '/^101 .* execve("\/bin\/worker"/d' \
+    -e '/<\.\.\. execve resumed>/d' \
+    -e 's/^100 10:00:02 pause( <unfinished \.\.\.>$/100 10:00:02 exit(0) = ?/' \
+    -e '/<\.\.\. pause resumed>/d' "$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+sed '/^ 100-36000 worker$/d' "$EXP" > "$OUT"
+mv "$OUT" "$EXP"
+check_graph "worker exec handoff lost when exec was filtered out"

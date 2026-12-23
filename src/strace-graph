@@ -18,6 +18,8 @@ use strict;
 use warnings;
 
 my %unfinished;
+# A worker's exec can start under its TID and resume under the leader's.
+my %exec_from;
 my $floatform;
 
 # Scales for strace slowdown.  Make configurable!
@@ -27,7 +29,7 @@ my %running_fqname;
 
 while (<>) {
     my ($pid, $call, $args, $result, $time, $time_spent);
-    my $owner;
+    my ($owner, $exec_tid);
     chop;
     $floatform = 0;
 
@@ -45,18 +47,41 @@ while (<>) {
 	$floatform = 1;
     }
 
+    if (s/ <pid changed to (\d+) \.\.\.>$//) {
+	$exec_from{$1} = $pid;
+	$unfinished{$pid} = [$_, $running_fqname{$pid}];
+	next;
+    }
+
+    if (/^\+\+\+ superseded by execve in pid (\d+) \+\+\+$/) {
+	my $tid = $1;
+	# The summary links an already unfinished exec to the leader's PID.
+	# If the exec was filtered out, the summary alone reports the handoff.
+	if (exists $unfinished{$tid} and
+	    $unfinished{$tid}[0] =~ /^execve(?:at)?\(/) {
+	    $exec_from{$pid} = $tid;
+	} else {
+	    handoff_exec($tid, $pid);
+	}
+	next;
+    }
+
     if (s/ <unfinished \.\.\.>$//) {
 	$unfinished{$pid} = [$_, $running_fqname{$pid}];
 	next;
     }
 
-    if (s/^<\.\.\. \S+ resumed> ?//) {
-	unless (exists $unfinished{$pid}) {
-	    print STDERR "$0: $ARGV: cannot find start of resumed call on line $.";
+    if (s/^<\.\.\. (\S+) resumed> ?//) {
+	if ($1 eq 'execve' || $1 eq 'execveat') {
+	    $exec_tid = delete $exec_from{$pid};
+	}
+	my $tid = $exec_tid // $pid;
+	unless (exists $unfinished{$tid}) {
+	    print STDERR "$0: $ARGV: cannot find start of resumed call on line $.\n";
 	    next;
 	}
 	my $start;
-	($start, $owner) = @{delete $unfinished{$pid}};
+	($start, $owner) = @{delete $unfinished{$tid}};
 	$_ = $start . $_;
     }
 
@@ -85,6 +110,9 @@ while (<>) {
 	($result, $time_spent) = ($1, $2);
     }
 
+    if (defined $exec_tid and $result eq '0') {
+	$owner = handoff_exec($exec_tid, $pid) // $owner;
+    }
     handle_trace($pid, $call, $args, $result, $time, $owner);
 }
 
@@ -274,6 +302,29 @@ sub attach_thread {
     delete $pr{$early};
 }
 
+sub handoff_exec {
+    my ($tid, $pid) = @_;
+    my $owner = $running_fqname{$tid};
+    my $leader = $running_fqname{$pid};
+    if (defined $owner and defined $leader and $owner != $leader and
+	($unparented{$tid} // 0) == $owner) {
+	# The worker exec'd before we saw its creating clone return.
+	delete $unparented{$tid};
+	attach_thread($tid, $leader, $owner);
+	$owner = $leader;
+    }
+    $owner //= $leader;
+    return undef if not defined $owner;
+
+    # A successful exec leaves just one task, now using the leader's PID.
+    # Do not end the process lifetime, even if the old leader had exited.
+    retire_tasks($owner);
+    # Any pending call under this PID belongs to the displaced leader.
+    delete $unfinished{$pid};
+    register_task($pid, $owner);
+    return $owner;
+}
+
 sub handle_trace {
     my ($pid, $call, $args, $result, $time, $owner) = @_;
     my $active = $running_fqname{$pid};
@@ -296,6 +347,9 @@ sub handle_trace {
 
     if ($call eq 'execve') {
 	return if $result ne '0';
+
+	# Exec discards siblings even when no PID change is reported.
+	retire_tasks($pid_fqname, $pid);
 
 	my ($filename, $argv) = parseargs($args);
 	my ($basename) = $filename =~ m/([^\/]*)$/;
@@ -335,15 +389,21 @@ sub finish_task {
 	if defined $time and not keys %{$pr{$pid_fqname}{tasks}};
 }
 
+sub retire_tasks {
+    my ($fqname, $keep_tid) = @_;
+    for my $tid (keys %{$pr{$fqname}{tasks}}) {
+	next if defined $keep_tid and $tid eq $keep_tid;
+	delete $running_fqname{$tid} if ($running_fqname{$tid} // 0) == $fqname;
+	delete $pr{$fqname}{tasks}{$tid};
+    }
+}
+
 sub finish_group {
     my ($fqname, $time) = @_;
 
     # Quiet traces omit exit summaries.  Clear every TID now so that a
     # child reusing one can run before its parent's fork returns.
-    for my $tid (keys %{$pr{$fqname}{tasks}}) {
-	delete $running_fqname{$tid} if ($running_fqname{$tid} // 0) == $fqname;
-    }
-    $pr{$fqname}{tasks} = {};
+    retire_tasks($fqname);
     $pr{$fqname}{group_exit} = 1;
     $pr{$fqname}{end} = $time if defined $time;
 }
