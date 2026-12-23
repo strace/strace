@@ -130,13 +130,16 @@ fchroot.
 
 Place trailers after the ChangeLog entries, separated by a blank line.
 Use the spellings below, one trailer per line; repeat a trailer on
-separate lines if needed. Put human attribution before references.
+separate lines if needed.
+
+In a new commit, prefer to put human attribution before references.
+When amending a commit, you may append new attribution trailers,
+including `Co-authored-by` and `Assisted-by`, after existing trailers.
+Do not reorder trailers solely to satisfy the preferred order.
 
 When an agent contributes to a new or amended commit, it appends its own
 `Assisted-by` trailer unless an identical one is already present. Keep
-existing `Assisted-by` trailers. Later amendments may add trailers after
-them; there is no required final position for `Assisted-by` and no need
-to reorder existing trailers.
+existing `Assisted-by` trailers. `Assisted-by` need not be the last trailer.
 
 | Trailer | Value and use |
 |---|---|
