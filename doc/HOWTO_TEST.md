@@ -67,6 +67,11 @@ Use `VERBOSE=1` for invocation and failure details. Scope `TESTS=` to the
 regular suite with `-C tests`; a top-level invocation can pass the same
 list to the privileged suite, where those targets do not exist.
 
+`TESTS=` selects which tests run, not which test executables are built.
+To build the native test fixtures ahead of time without running any tests,
+use `make -C tests -j$(nproc) check-prerequisites`. Subsequent focused
+`make check` runs reuse up-to-date fixtures.
+
 ### Optional privileged tests
 
 Run `RUN_PRIVILEGED_TESTS=1 make check` (or `make distcheck` with the same
