@@ -385,3 +385,55 @@ cat > "$EXP" <<'__EOF__'
  100 final
 __EOF__
 check_graph "execveat was not recorded in the process history"
+
+# With both handoff markers absent, only a matching pending exec in
+# the leader's own thread group may supply the start of the call.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1) = 0
+100 fork() = 200
+200 execve("/bin/helper", ["helper"], 0x1 <unfinished ...>
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+100 clone(child_stack=0x2, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 102
+100 exit(0) = ?
+101 execve("/bin/worker", ["worker"], 0x1 <unfinished ...>
+102 execveat(AT_FDCWD, "/bin/other", ["other"], NULL, 0 <unfinished ...>
+100 <... execve resumed>) = 0 <0.001234>
+200 <... execve resumed>) = 0
+100 fork() = 101
+101 execve("/bin/true", ["true"], 0x1) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 200 helper
+ 100 worker
+  `-- 101 true
+__EOF__
+check_graph "unambiguous markerless worker exec was lost"
+
+# An execveat permission check cannot have changed its caller's TID.
+sed -e 's|^101 execve.* <unfinished \.\.\.>$|101 execveat(AT_FDCWD, "/bin/worker", ["worker"], NULL, 0 <unfinished ...>|' \
+    -e '/^102 /s/NULL, 0/NULL, AT_EXECVE_CHECK/' \
+    -e '/^100 <\.\.\. execve resumed>/s/execve resumed/execveat resumed/' \
+    "$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+check_graph "an execveat check was mistaken for a markerless handoff"
+
+# Do not guess if multiple workers in the same group match, but do
+# retire their TIDs so a new child doesn't inherit their ownership.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1) = 0
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+100 clone(child_stack=0x2, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 102
+101 execve("/bin/first", ["first"], 0x1 <unfinished ...>
+102 execve("/bin/second", ["second"], 0x1 <unfinished ...>
+100 <... execve resumed>) = 0
+100 vfork( <unfinished ...>
+101 execve("/bin/child", ["child"], 0x1) = 0
+100 <... vfork resumed>) = 101
+__EOF__
+cat > "$EXP" <<__EOF__
+$graph: $LOG: ambiguous start of resumed call on line 6
+ 100 root
+  \`-- 101 child
+__EOF__
+check_graph "ambiguous markerless worker exec should warn without guessing"

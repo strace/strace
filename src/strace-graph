@@ -5,6 +5,8 @@
 
 # You will probably want to invoke strace with -q as well, and with
 # -s 100 to get complete filenames.
+# To omit exit summaries, use -qq (or --quiet=attach,personality,exit).
+# Unlike -qqq, it keeps the markers needed to identify every worker exec.
 
 # The script can also handle the output with strace -t, -tt, or -ttt.
 # It will add elapsed time for each process in that case.
@@ -72,11 +74,30 @@ while (<>) {
     }
 
     if (s/^<\.\.\. (\S+) resumed> ?//) {
-	if ($1 eq 'execve' || $1 eq 'execveat') {
+	my $resumed = $1;
+	my $tid = $pid;
+	if ($resumed eq 'execve' || $resumed eq 'execveat') {
 	    $exec_tid = delete $exec_from{$pid};
+	    # Without a marker, prefer a matching start under the reported PID.
+	    if (defined $exec_tid) {
+		$tid = $exec_tid;
+	    } elsif (not (exists $unfinished{$pid} and
+			  $unfinished{$pid}[0] =~ /^\Q$resumed\E\(/)) {
+		# Only a successful exec can resume under another PID.
+		if (/\)\s+= 0(?: <[0-9.]+>)?$/) {
+		    my ($worker, $other) = find_exec_workers($pid, $resumed);
+		    if (defined $other) {
+			# The replacement is known even though the command isn't.
+			finish_ambiguous_exec($running_fqname{$worker}, $pid);
+			print STDERR "$0: $ARGV: ambiguous start of resumed call on line $.\n";
+			next;
+		    }
+		    $exec_tid = $worker;
+		}
+		$tid = $exec_tid;
+	    }
 	}
-	my $tid = $exec_tid // $pid;
-	unless (exists $unfinished{$tid}) {
+	unless (defined $tid and exists $unfinished{$tid}) {
 	    print STDERR "$0: $ARGV: cannot find start of resumed call on line $.\n";
 	    next;
 	}
@@ -230,6 +251,7 @@ my $depth = "";
 # Process info, indexed by lifetime ID.
 # fields:
 #    parent         parent's lifetime ID
+#    leader         thread-group leader's PID
 #    seq            clones, forks and execs for this lifetime, in order
 #    tasks          set of active TIDs
 
@@ -264,6 +286,7 @@ sub new_process {
     my $fqname = ++$fqname_seq;
     $pr{$fqname} = {
 	name => defined $time ? "$pid-$time" : $pid,
+	leader => $pid,
 	start => $time,
 	seq => [],
 	tasks => {},
@@ -305,6 +328,28 @@ sub attach_thread {
     delete $pr{$early};
 }
 
+# Return up to two live workers with matching pending execs in this
+# thread group.  Two matches establish the handoff but not the command.
+sub find_exec_workers {
+    my ($pid, $call) = @_;
+    my $worker;
+    for my $tid (keys %unfinished) {
+	next if $tid eq $pid;
+	my ($start, $owner) = @{$unfinished{$tid}};
+	next if $start !~ /^\Q$call\E\(/ or not defined $owner;
+	next if $call eq 'execveat' and execveat_check_only($start);
+	# The worker must still be live, and the leader's PID must not
+	# have been reused by a different lifetime.
+	next if ($running_fqname{$tid} // 0) != $owner;
+	next if ($running_fqname{$pid} // $owner) != $owner;
+	# The old leader may have exited; the lifetime still knows its PID.
+	next if $pr{$owner}{leader} ne $pid;
+	return ($worker, $tid) if defined $worker;
+	$worker = $tid;
+    }
+    return defined $worker ? ($worker) : ();
+}
+
 sub handoff_exec {
     my ($tid, $pid) = @_;
     my $owner = $running_fqname{$tid};
@@ -319,13 +364,27 @@ sub handoff_exec {
     $owner //= $leader;
     return undef if not defined $owner;
 
+    install_exec_leader($owner, $pid);
+    return $owner;
+}
+
+sub install_exec_leader {
+    my ($owner, $pid) = @_;
     # A successful exec leaves just one task, now using the leader's PID.
     # Do not end the process lifetime, even if the old leader had exited.
     retire_tasks($owner);
     # Any pending call under this PID belongs to the displaced leader.
     delete $unfinished{$pid};
     register_task($pid, $owner);
-    return $owner;
+}
+
+sub finish_ambiguous_exec {
+    my ($owner, $pid) = @_;
+    for my $tid (keys %{$pr{$owner}{tasks}}) {
+	delete $unfinished{$tid} if exists $unfinished{$tid}
+	    and ($unfinished{$tid}[1] // 0) == $owner;
+    }
+    install_exec_leader($owner, $pid);
 }
 
 sub execveat_check_only {
