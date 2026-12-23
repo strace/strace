@@ -22,17 +22,12 @@ actions:
     - sh -c "ls ./strace-*.tar.gz"
 
 jobs:
-  - &copr
-    job: copr_build
-    trigger: pull_request
+  - job: copr_build
+    trigger: commit
+    branch: '.*'
     targets:
-      # FIXME: Reenable aarch64 target once https://github.com/strace/strace/issues/305 is merged
-      # - fedora-rawhide-aarch64
+      - fedora-rawhide-aarch64
       - fedora-rawhide-i386
       - fedora-rawhide-ppc64le
       - fedora-rawhide-s390x
       - fedora-rawhide-x86_64
-
-  - <<: *copr
-    trigger: commit
-    branch: master
