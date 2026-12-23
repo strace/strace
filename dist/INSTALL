@@ -78,7 +78,11 @@ Taking the aforementioned into account, there are the following requirements:
    - See information about configuration in "1.3.2. AArch64: AArch32 support"
  - Ability to compile for mx32 personality (on architectures where it is supported)
   - On x86_64: gcc -mx32
- - For tests: runtime support (linker, libc, and loader)
+
+Building MPERS requires a compiler and development headers for each enabled
+compatibility ABI.  Running its tests additionally requires being able to link
+and execute binaries for that ABI, including kernel support, the ABI's libc,
+and its runtime loader.
 
 1.2.2. Stack unwinding (-k option)
 
@@ -125,6 +129,24 @@ Library requirements:
 For static linking, provide LDFLAGS='-static -pthread'.
 
 1.4.2. Cross-compilation configuration
+
+For example, to build on a Linux machine for AArch64 using a cross compiler:
+
+  ./configure --build="$(./build-aux/config.guess)" --host=aarch64-linux-gnu \
+      CC=aarch64-linux-gnu-gcc CC_FOR_BUILD=gcc --disable-mpers
+
+CC_FOR_BUILD builds tools that run on the build machine; CC builds strace
+for the host.  This example disables MPERS so it does not need a separate
+AArch32 toolchain.
+
+1.4.3. Linux UAPI headers
+
+  --enable-bundled=yes|no|check
+                          use bundled Linux UAPI headers; default is check.
+
+With check, configure compares the major and minor kernel versions.  It
+uses the toolchain's headers if they are newer than the bundled headers
+and uses the bundled headers otherwise.
 
 2. BUILDING
 
