@@ -8,7 +8,8 @@
  - Linux UAPI headers.
  - GNU Make.
  - GNU coreutils.
- - For running test suite: gawk, grep, sed, runtime environment for all
+ - GNU awk (gawk).
+ - For running test suite: grep, sed, runtime environment for all
    personalities.
  - Requirements for optional features are documented in their description.
 

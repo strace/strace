@@ -4,6 +4,8 @@ Noteworthy changes in release ?.? (????-??-??)
 * Improvements
 
 * Bug fixes
+  * Restored compile-time checks of BPF structure field layouts when
+    building from a release tarball.
 
 Noteworthy changes in release 7.4 (2026-12-22)
 ==============================================

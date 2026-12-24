@@ -26,9 +26,11 @@ for struct in $(sed -n 's/^struct \([^[:space:]]\+_struct\) .*/\1/p' < "$input")
 	esac
 	enum="$(sed -n 's/^struct '"$struct"' \/\* \([^[:space:]]\+\) \*\/ {.*/\1/p' < "$input")"
 	enum="$enum${enum:+.}"
-	gawk -v struct="$struct" \
-		-f "${0%/*}/../m4/gen_bpf_attr_fields.awk" < "$input" |
-	while read field; do
+	# Check gawk's status before consuming its output.
+	fields=$(gawk -v struct="$struct" \
+		-f "${0%/*}/../m4/gen_bpf_attr_fields.awk" < "$input") || exit $?
+	while IFS= read -r field; do
+		[ -n "$field" ] || continue
 		cat <<EOF
 
 static_assert(sizeof_field(struct $struct, $field) == sizeof_field($type_name, $enum$field),
@@ -36,7 +38,9 @@ static_assert(sizeof_field(struct $struct, $field) == sizeof_field($type_name, $
 static_assert(offsetof(struct $struct, $field) == offsetof($type_name, $enum$field),
 	      "$struct.$field offset mismatch");
 EOF
-	done
+	done <<EOF
+$fields
+EOF
 		cat <<EOF
 
 static_assert(${struct}_size == expected_${struct}_size,

@@ -1125,7 +1125,8 @@ EXTRA_DIST =				\
 .PHONY: check-valgrind-local
 check-valgrind-local:
 
-bpf_attr_check.c: $(srcdir)/bpf_attr.h $(srcdir)/gen_bpf_attr_check.sh
+bpf_attr_check.c: $(srcdir)/bpf_attr.h $(srcdir)/gen_bpf_attr_check.sh \
+		  $(top_srcdir)/m4/gen_bpf_attr_fields.awk
 	D="$(D)" \
 	$(srcdir)/gen_bpf_attr_check.sh $< > $@-t && mv $@-t $@
 

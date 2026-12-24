@@ -56,6 +56,7 @@ EXTRA_DIST =				\
 	debian/strace64.manpages	\
 	debian/watch			\
 	doc/README-linux-ptrace		\
+	m4/gen_bpf_attr_fields.awk	\
 	strace.spec			\
 	# end of EXTRA_DIST
 
