@@ -9,14 +9,17 @@ id="$(git rev-parse --verify "${1:-@}^{commit}")"
 
 j=-j`getconf _NPROCESSORS_ONLN 2> /dev/null` || j=
 
-distdir=strace-dist-$$
-abs_distdir="`pwd`/$distdir"
-trap 'chmod -Rf u+w $abs_distdir; rm -rf $abs_distdir' 1 2 15 0
+output_dir="$(pwd)"
+distdir="$(mktemp -d "$output_dir/strace-dist.XXXXXX")"
+trap 'chmod -Rf u+w -- "$distdir" || :; rm -rf -- "$distdir" || :' 0
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 set -x
 git clone -q -n -s .git "$distdir"
 
-cd $distdir
+cd "$distdir"
 git checkout -f "$id"
 
 ./build-aux/git-set-file-times
@@ -33,8 +36,8 @@ else
 	echo 'SKIP: make news-check'
 fi
 
-./maint/make-dsc strace-*.tar.gz > ../strace.dsc
+./maint/make-dsc strace-*.tar.gz > "$output_dir/strace.dsc"
 
-cat strace.spec > ../strace.spec
+cat strace.spec > "$output_dir/strace.spec"
 
-mv -f strace-*.tar.[gx]z ..
+mv -f strace-*.tar.[gx]z "$output_dir"
