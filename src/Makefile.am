@@ -1177,7 +1177,7 @@ ioctl_redefs%.h: ioctlent%.h ioctlent0.h
 	mv $@-t $@
 
 ioctlent%.h: ioctlsort%
-	./$< > $@
+	./$< > $@.new && mv -fT $@.new $@
 
 # Need to pick up <linux/ioctl.h> definitions *for host* while compiling
 # ioctlsort *for build*, hence this magic.
@@ -1201,7 +1201,8 @@ ioctls_all%.h: $(srcdir)/$(OS)/$(ARCH)/ioctls_inc%.h $(srcdir)/$(OS)/$(ARCH)/ioc
 BUILT_SOURCES = $(ioctl_redefs_h) $(ioctlent_h) \
 		bpf_attr_check.c native_printer_decls.h native_printer_defs.h \
 		printers.h sen.h sys_func.h
-CLEANFILES    = $(ioctl_redefs_h) $(ioctlent_h) $(mpers_preproc_files) \
+CLEANFILES    = $(ioctl_redefs_h) $(ioctlent_h) $(addsuffix .new,$(ioctlent_h)) \
+		$(mpers_preproc_files) \
 		bpf_attr_check.c ioctl_iocdef.h ioctl_iocdef.i \
 		native_printer_decls.h native_printer_defs.h \
 		printers.h sen.h sys_func.h
