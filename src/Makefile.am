@@ -1150,9 +1150,10 @@ syscallent_names = subcallent.h \
 		   syscallent1.h
 syscallent_patterns = $(patsubst %,\%/%,$(syscallent_names))
 syscallent_files = $(filter $(syscallent_patterns),$(EXTRA_DIST))
+sen_tables = $(patsubst %,$(srcdir)/%,$(syscallent_files))
 
-sen.h: $(patsubst %,$(srcdir)/%,$(syscallent_files))
-	for f in $^; do cat -- $$f; done | \
+sen.h: $(sen_tables) $(srcdir)/generate_sen.sh
+	for f in $(sen_tables); do cat -- $$f; done | \
 		D="$(D)" \
 		$(srcdir)/generate_sen.sh > $@
 
@@ -1231,7 +1232,8 @@ libmpers_CFLAGS = $(strace_CFLAGS)
 # sys_func.h is an auto-generated file. Make sure it's present before
 # preprocessor is ran against it. Example use:
 #   struct_blk_user_trace_setup.c => syscall.h => sys_func.h (generated)
-mpers-m%.stamp: $(srcdir_mpers_source_files) printers.h sys_func.h
+mpers-m%.stamp: $(srcdir_mpers_source_files) printers.h sys_func.h \
+		$(srcdir)/mpers.sh $(srcdir)/mpers.awk
 	for f in $(srcdir_mpers_source_files); do \
 		D="$(D)" \
 		READELF="$(READELF)" \
