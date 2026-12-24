@@ -35,6 +35,7 @@ fi
 
 names=
 pidns_names=
+matched=
 tmp_output=
 trap '[ -z "$tmp_output" ] || rm -f -- "$tmp_output"' 0
 
@@ -107,7 +108,13 @@ while read -r name arg0 args; do {
 
 	chmod a+x "$tmp_output"
 	mv -f -- "$tmp_output" "$output"
+	matched=1
 } < /dev/null; done < "$input"
+
+if [ -n "$match" ] && [ -z "$matched" ]; then
+	printf '%s: no test runner named %s in %s\n' "$0" "$match" "$input" >&2
+	exit 1
+fi
 
 if [ -n "$names" ]; then
 	{
