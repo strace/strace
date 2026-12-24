@@ -481,6 +481,58 @@ gen_m4_entry()
 	} >"$output"
 }
 
+wait_for_jobs()
+{
+	local pid status=0
+
+	# Reap every worker in the batch, even if one fails.
+	for pid; do
+		wait "$pid" || status=1
+	done
+	return "$status"
+}
+
+gen_directory()
+(
+	local input="$1" output="$2"
+	local f name names= pids= jobs=0
+	local ncpus enums
+
+	ncpus=$(getconf _NPROCESSORS_ONLN)
+	[ "$ncpus" -ge 1 ] || ncpus=1
+
+	enums=$(mktemp "${output}/.gen-enums.XXXXXX")
+	trap 'rm -f -- "$enums"' 0
+
+	set +f
+	set -- "${input}"/*.in
+	set -f
+	{
+		for f; do
+			[ -f "$f" ] || continue
+			name=${f##*/}
+			name=${name%.in}
+			gen_header "$f" "${output}/${name}.h" "$name" \
+				"${output}/${name}.m4" &
+			pids="$pids $!"
+			names="$names $name"
+			jobs=$((jobs + 1))
+			if [ "$jobs" -ge "$((ncpus * 2))" ]; then
+				wait_for_jobs $pids
+				pids=
+				jobs=0
+			fi
+		done
+		wait_for_jobs $pids
+	} > "$enums"
+
+	# Do not regenerate shared metadata if a header worker failed.
+	sort -o "$enums" "$enums"
+	gen_git "${output}/.gitignore" $names
+	gen_make "${output}/Makemodule.am" $names
+	gen_m4_entry "${output}/st_check_enums.m4" < "$enums"
+)
+
 main()
 {
 	case $# in
@@ -494,40 +546,9 @@ main()
 	local output="$2"
 	local output_m4="${3:-}"
 	local name
-	local jobs=0
-	local ncpus="$(getconf _NPROCESSORS_ONLN)"
-	local pids=
-	[ "${ncpus}" -ge 1 ] ||
-		ncpus=1
 
 	if [ -d "${input}" ]; then
-		(
-		local f names=
-		set +f
-		set -- "${input}"/*.in
-		set -f
-		for f; do
-			[ -f "${f}" ] || continue
-			name=${f##*/}
-			name=${name%.in}
-			gen_header "${f}" "${output}/${name}.h" "${name}" \
-				"${output}/${name}.m4" &
-			pids="$pids $!"
-			names="${names} ${name}"
-			: $(( jobs += 1 ))
-			if [ "${jobs}" -gt "$(( ncpus * 2 ))" ]; then
-				read wait_pid rest
-				pids="$rest"
-				wait -n 2>/dev/null || wait "$wait_pid"
-				: $(( jobs -= 1 ))
-			fi <<- EOF
-			$pids
-			EOF
-		done
-		gen_git "${output}/.gitignore" ${names} &
-		gen_make "${output}/Makemodule.am" ${names} &
-		wait
-		) | sort | gen_m4_entry "${output}/st_check_enums.m4"
+		gen_directory "$input" "$output"
 	else
 		name=${input##*/}
 		name=${name%.in}
