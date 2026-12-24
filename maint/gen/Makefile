@@ -25,7 +25,17 @@ gen: $(OBJ)
 lex.yy.c: lex.l parse.tab.h
 	flex $<
 
-parse.tab.c parse.tab.h: parse.y
+# Multi-target pattern rules share one recipe even on older GNU Make.
+# Also regenerate the pair when only the surviving output is requested.
+ifneq ($(words $(wildcard parse.tab.c parse.tab.h)),2)
+.PHONY: parser-output-missing
+parser_force = parser-output-missing
+endif
+
+# Keep both outputs when make reaches them via the included .d files.
+parse.tab.c parse.tab.h:
+
+%.tab.c %.tab.h: %.y $(parser_force)
 	bison -d $<
 
 clean:
