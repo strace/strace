@@ -40,4 +40,5 @@
 /stamp-h1
 /strace
 /sys_func.h
+/syscallent.d
 /syscallent.i

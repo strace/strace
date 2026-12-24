@@ -9,5 +9,11 @@
 # distribution goals.  An empty MAKECMDGOALS means the default build.
 scno_skip_goals = clean% mostlyclean% maintainer-clean% dist%
 ifneq ($(if $(MAKECMDGOALS),$(filter-out $(scno_skip_goals),$(MAKECMDGOALS)),all),)
+-include syscallent.d
+# Regenerate the dependency file if only syscallent.i survived.
+ifeq ($(wildcard syscallent.d),)
+.PHONY: scno-deps-missing
+syscallent.i: scno-deps-missing
+endif
 Makefile: scno.h
 endif

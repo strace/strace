@@ -8,8 +8,14 @@
 SCNO_CPPFLAGS = $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) \
 		$(ARCH_MFLAGS) $(AM_CPPFLAGS) $(CPPFLAGS)
 
-syscallent.i: $(top_builddir)/src/config.h $(top_srcdir)/src/$(OS)/$(ARCH)/syscallent.h
-	$(CPP) -P $(SCNO_CPPFLAGS) -include $^ -o $@
+scno_config = $(top_builddir)/src/config.h
+scno_table = $(top_srcdir)/src/$(OS)/$(ARCH)/syscallent.h
+
+syscallent.i: $(scno_config) $(scno_table)
+	$(CPP) -P $(SCNO_CPPFLAGS) -MMD -MP -MF syscallent.d-t -MT $@ \
+		-include $(scno_config) $(scno_table) -o $@-t
+	mv -f syscallent.d-t syscallent.d
+	mv -f $@-t $@
 
 digits = [[:digit:]][[:digit:]]*
 al_nums = [[:alnum:]_][[:alnum:]_]*
@@ -21,6 +27,6 @@ scno.h: $(top_srcdir)/src/scno.head syscallent.i
 	LC_ALL=C sed -n '$(SCNO_SED)' $(filter-out $<,$^) >> $@-t
 	mv $@-t $@
 
-CLEANFILES += syscallent.i scno.h
+CLEANFILES += syscallent.i syscallent.i-t syscallent.d syscallent.d-t scno.h
 
 _hide_from_automake := $(eval include $(top_srcdir)/src/scno_hook.mk)
