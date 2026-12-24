@@ -77,9 +77,9 @@ export CC_FOR_BUILD="$CC"
 	${DISTCHECK_CONFIGURE_FLAGS-} \
 	|| {
 	rc=$?
-	cat config.log
+	[ ! -f config.log ] || cat config.log || :
 	echo "$CC -dumpspecs follows"
-	$CC -dumpspecs
+	$CC -dumpspecs || :
 	exit $rc
 }
 
@@ -87,27 +87,39 @@ nproc="$(nproc)" || nproc=1
 j="-j$nproc"
 j2="-j$((2*nproc))"
 
+print_test_logs()
+{
+	echo 'BEGIN OF TEST SUITE INFORMATION'
+	for log; do
+		[ ! -f "$log" ] || tail -v -n 99999 -- "$log" || :
+	done
+	echo 'END OF TEST SUITE INFORMATION'
+}
+
 case "${CHECK-}" in
 	coverage)
-		make -k $j all VERBOSE=${VERBOSE-} CFLAGS='-g -Og'
-		RUN_PRIVILEGED_TESTS=1 make -k $j2 check VERBOSE=${VERBOSE-}
-		echo 'BEGIN OF TEST SUITE INFORMATION'
-		tail -n 99999 -- tests*/test-suite.log tests*/ksysent.gen.log
-		echo 'END OF TEST SUITE INFORMATION'
+		rc=0
+		if make -k $j all VERBOSE=${VERBOSE-} CFLAGS='-g -Og'; then
+			RUN_PRIVILEGED_TESTS=1 make -k $j2 check VERBOSE=${VERBOSE-} ||
+				rc=$?
+		else
+			rc=$?
+		fi
+		print_test_logs tests*/test-suite.log tests*/ksysent.gen.log
+		[ "$rc" -eq 0 ] || exit "$rc"
 		;;
 	valgrind)
-		make -k $j all VERBOSE=${VERBOSE-}
-		rc=$?
+		rc=0
+		make -k $j all VERBOSE=${VERBOSE-} || rc=$?
 		for n in ${VALGRIND_TOOLS:-memcheck helgrind drd}; do
 			make -k $j2 -C "${VALGRIND_TESTDIR:-.}" \
-				check-valgrind-$n VERBOSE=${VERBOSE-} ||
-					rc=$?
+				check-valgrind-$n VERBOSE=${VERBOSE-} || {
+				tool_rc=$?
+				[ "$rc" -ne 0 ] || rc=$tool_rc
+			}
 		done
-		echo 'BEGIN OF TEST SUITE INFORMATION'
-		tail -n 99999 -- tests*/test-suite*.log tests*/ksysent.gen.log ||
-			rc=$?
-		echo 'END OF TEST SUITE INFORMATION'
-		[ "$rc" -eq 0 ]
+		print_test_logs tests*/test-suite*.log tests*/ksysent.gen.log
+		[ "$rc" -eq 0 ] || exit "$rc"
 		;;
 	*)
 		RUN_PRIVILEGED_TESTS=1 \
