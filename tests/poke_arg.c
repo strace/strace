@@ -197,7 +197,7 @@ main(int argc, char *argv[])
 
 # elif TEST_CASE == TC_A5V_ERROR || TEST_CASE == TC_A5V_RETVAL
 	static const char data[] = "0123456789abcdef";
-	const unsigned int data_size = sizeof(data) - 1;
+	const int data_size = sizeof(data) - 1;
 	if (write(file_fd, data, data_size) != data_size)
 		perror_msg_and_fail("write");
 	if (lseek(file_fd, 0, SEEK_SET) != 0)
@@ -233,7 +233,7 @@ main(int argc, char *argv[])
 					   ", got %s", errstr);
 #  endif
 	} else if (splice_rc != data_size) {
-		error_msg_and_fail("expected %u bytes, got %s", data_size, errstr);
+		error_msg_and_fail("expected %d bytes, got %s", data_size, errstr);
 	}
 
 # elif TEST_CASE == TC_A5V_LEN
