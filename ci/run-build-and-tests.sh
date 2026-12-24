@@ -5,7 +5,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-DISTCHECK_CONFIGURE_FLAGS='--disable-dependency-tracking --enable-gcc-Werror'
+DISTCHECK_CONFIGURE_FLAGS="--enable-option-checking=fatal \
+--disable-dependency-tracking --enable-gcc-Werror"
 export DISTCHECK_CONFIGURE_FLAGS
 
 case "$CC" in
