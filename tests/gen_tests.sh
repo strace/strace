@@ -57,7 +57,7 @@ while read -r name arg0 args; do {
 
 	# A generated test may be sourced while another build regenerates it.
 	# Replace the file atomically so the reader keeps its original contents.
-	tmp_output="$output.$$"
+	tmp_output=$(mktemp -- "$output.XXXXXX")
 	case "$arg0" in
 		+*)
 		cat <<-EOF
@@ -106,8 +106,10 @@ while read -r name arg0 args; do {
 		;;
 	esac > "$tmp_output"
 
-	chmod a+x "$tmp_output"
+	# Restore the usual read/write permissions, respecting umask.
+	chmod +rw,a+x -- "$tmp_output"
 	mv -f -- "$tmp_output" "$output"
+	tmp_output=
 	matched=1
 } < /dev/null; done < "$input"
 
