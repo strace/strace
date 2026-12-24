@@ -5,7 +5,9 @@
 #
 # SPDX-License-Identifier: LGPL-2.1-or-later
 
-# Filter out anything containing "clean" or starting with "dist".
-ifeq ($(filter %clean% dist%,$(MAKECMDGOALS)),)
+# Skip the hook only when all explicitly requested goals are cleanup or
+# distribution goals.  An empty MAKECMDGOALS means the default build.
+scno_skip_goals = clean% mostlyclean% maintainer-clean% dist%
+ifneq ($(if $(MAKECMDGOALS),$(filter-out $(scno_skip_goals),$(MAKECMDGOALS)),all),)
 Makefile: scno.h
 endif
