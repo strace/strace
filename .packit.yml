@@ -9,6 +9,7 @@ downstream_package_name: strace
 srpm_build_deps:
   - autoconf
   - automake
+  - gawk
   - libtool
   - make
 

@@ -43,6 +43,10 @@ AC_PROG_INSTALL
 AC_PROG_RANLIB
 AC_PROG_LN_S
 
+AC_CHECK_PROG([have_gawk], [gawk], [yes], [no])
+AS_IF([test "$have_gawk" != yes],
+      [AC_MSG_ERROR([GNU awk (gawk) is required to build strace])])
+
 AC_USE_SYSTEM_EXTENSIONS
 AX_CODE_COVERAGE
 
