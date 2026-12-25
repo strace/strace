@@ -1,0 +1,521 @@
+#!/bin/sh
+#
+# Check that strace-graph draws the process tree from strace -f output.
+#
+# Copyright (c) 2026 The strace developers.
+# All rights reserved.
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+. "${srcdir=.}/init.sh"
+
+check_prog perl
+check_prog grep
+
+graph="$srcdir/../src/strace-graph"
+
+check_graph()
+{
+	perl -w "$graph" "$LOG" > "$OUT" 2>&1 ||
+		fail_ "strace-graph ($1) failed"
+	match_diff "$OUT" "$EXP" "strace-graph: $1"
+}
+
+# Current trace syntax and the older space after the resumed marker.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 10:00:01 clone3({flags=0, exit_signal=SIGCHLD}, 88 <unfinished ...>
+100 10:00:01 <... clone3 resumed>) = 101
+101 10:00:01 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+100 10:00:02 clone(child_stack=NULL, flags=SIGCHLD <unfinished ...>
+100 10:00:02 <... clone resumed> ) = 102
+102 10:00:02 execve("/bin/second", ["second"], 0x7ffc00000000 /* 1 vars */) = 0
+100 10:00:03 clone3({flags=0, exit_signal=SIGCHLD}, 88) = -1 ENOSYS (Function not implemented)
+100 10:00:03 fork() = ? ERESTARTNOINTR (To be restarted)
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100-36000 root
+  +-- 101-36001 first
+  `-- 102-36002 second
+__EOF__
+check_graph "wrong tree for resumed clone calls and failed forks"
+
+# A core-dump summary is valid input even without a timestamp.
+echo '101 +++ killed by SIGSEGV (core dumped) +++' > "$LOG"
+: > "$EXP"
+check_graph "core-dump summary was not recognized"
+
+# An early vfork child is attached even after it exits.  Reusing its PID
+# must not bring back the old process or overwrite its history.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 vfork( <unfinished ...>
+101 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+101 exit_group(0) = ?
+101 +++ exited with 0 +++
+100 <... vfork resumed>) = 101
+100 clone3({flags=0, exit_signal=SIGCHLD}, 88) = 101
+101 execve("/bin/second", ["second"], 0x7ffc00000000 /* 1 vars */) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 101 first
+  `-- 101 second
+__EOF__
+check_graph "wrong children for an early vfork and PID reuse"
+
+# Two lifetimes with identical labels must keep separate histories.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/sh", ["sh"], 0x7ffc00000000 /* 1 vars */) = 0
+100 10:00:00 clone(child_stack=NULL, flags=SIGCHLD) = 200
+200 10:00:00 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+200 10:00:00 exit_group(0) = ?
+200 10:00:00 +++ exited with 0 +++
+100 10:00:00 clone(child_stack=NULL, flags=SIGCHLD) = 200
+200 10:00:00 execve("/bin/second", ["second"], 0x7ffc00000000 /* 1 vars */) = 0
+200 10:00:00 exit_group(0) = ?
+200 10:00:00 +++ exited with 0 +++
+100 10:00:00 exit_group(0) = ?
+100 10:00:00 +++ exited with 0 +++
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ [0] 100-36000 sh
+  +-- [0] 200-36000 first
+  `-- [0] 200-36000 second
+__EOF__
+check_graph "a reused PID must not merge two processes"
+
+# The core-dump summary closes the active lifetime, not the next one that
+# reuses that PID.  Seven trace seconds yield two displayed seconds.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 10:00:01 clone(child_stack=NULL, flags=SIGCHLD) = 101
+101 10:00:01 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+101 10:00:08 +++ killed by SIGSEGV (core dumped) +++
+100 10:00:09 clone(child_stack=NULL, flags=SIGCHLD) = 101
+101 10:00:09 execve("/bin/second", ["second"], 0x7ffc00000000 /* 1 vars */) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100-36000 root
+  +-- [2] 101-36001 first
+  `-- 101-36009 second
+__EOF__
+check_graph "wrong elapsed time after a core dump"
+
+# The fixture re-execs itself, keeping the tracees in the test ABI
+# even when system binaries use a different ABI.
+pid_re='(\[[0-9.]+\] )?[0-9]+(-[0-9.]+)?'
+fork_f_re="$pid_re fork-f\(\.\./fork-f\)"
+for opt in '' -t -tt -ttt; do
+	for q in -q -qq; do
+		run_strace -f $q $opt ../fork-f > /dev/null
+		perl -w "$graph" "$LOG" > "$OUT" 2> "$EXP" ||
+			fail_ "strace-graph $q $opt failed"
+		[ ! -s "$EXP" ] ||
+			dump_log_and_fail_with "strace-graph $q $opt printed warnings: $(cat "$EXP")"
+		grep -E -q "^ $fork_f_re$" "$OUT" ||
+			dump_log_and_fail_with "strace-graph $q $opt: no fork-f root: $(cat "$OUT")"
+		# fork-f re-execs with an empty second argument.
+		grep -E -q '^  `-- '"$fork_f_re $" "$OUT" &&
+			[ "$(wc -l < "$OUT")" = 2 ] ||
+			dump_log_and_fail_with "strace-graph $q $opt: expected one child of fork-f: $(cat "$OUT")"
+	done
+done
+
+# A child forked by a worker thread is shown under the process that owns the
+# thread; the thread itself is not shown.
+for opt in '' -t; do
+	for xlat in abbrev raw verbose; do
+		run_strace -f -q $opt -X "$xlat" ../fork-in-thread
+		perl -w "$graph" "$LOG" > "$OUT" 2> "$EXP" ||
+			fail_ "strace-graph $opt -X $xlat (thread) failed"
+		[ ! -s "$EXP" ] ||
+			dump_log_and_fail_with "strace-graph $opt -X $xlat (thread) printed warnings: $(cat "$EXP")"
+		grep -E -q "^ $pid_re fork-in-thread\(\.\./fork-in-thread\)$" "$OUT" ||
+			dump_log_and_fail_with "strace-graph $opt -X $xlat (thread): no fork-in-thread root: $(cat "$OUT")"
+		grep -E -q '^  `-- '"$pid_re fork-in-thread child$" "$OUT" &&
+			[ "$(wc -l < "$OUT")" = 2 ] ||
+			dump_log_and_fail_with "strace-graph $opt -X $xlat: expected the child of the thread under its process: $(cat "$OUT")"
+	done
+done
+
+# Numeric clone flags and clone3 flags both distinguish threads from
+# subprocesses.  The latter must remain visible.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1) = 0
+100 clone(child_stack=0x1, flags=0x10900|0) = 101
+100 clone3({flags=0x10900 /* CLONE_VM|CLONE_SIGHAND|CLONE_THREAD */, exit_signal=0}, 88) = 102
+101 clone(child_stack=NULL, flags=0x1200000|17) = 103
+103 execve("/bin/first", ["first"], 0x1) = 0
+102 clone3({flags=0x1200000, exit_signal=17}, 88) = 104
+104 execve("/bin/second", ["second"], 0x1) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 103 first
+  `-- 104 second
+__EOF__
+check_graph "numeric clone flags hid the wrong tasks"
+
+# An early thread's forks survive its exit, but a later process reusing
+# its TID belongs to the process that forked it.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 clone(child_stack=NULL, flags=SIGCHLD) = 200
+200 execve("/bin/helper", ["helper"], 0x7ffc00000000 /* 1 vars */) = 0
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD <unfinished ...>
+101 clone(child_stack=NULL, flags=SIGCHLD) = 102
+102 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+101 exit(0) = ?
+101 +++ exited with 0 +++
+100 <... clone resumed>) = 101
+200 clone(child_stack=NULL, flags=SIGCHLD) = 101
+101 execve("/bin/true", ["true"], 0x7ffc00000000 /* 1 vars */) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 200 helper
+  |    `-- 101 true
+  `-- 102 first
+__EOF__
+check_graph "reused thread ID has the wrong owner"
+
+# A second thread created by an early thread can fork after the first
+# thread's events have been merged into the process that owns them both.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD <unfinished ...>
+101 clone(child_stack=0x2, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 102
+100 <... clone resumed>) = 101
+101 clone(child_stack=NULL, flags=SIGCHLD) = 104
+104 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+102 clone(child_stack=NULL, flags=SIGCHLD) = 103
+103 execve("/bin/true", ["true"], 0x7ffc00000000 /* 1 vars */) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 104 first
+  `-- 103 true
+__EOF__
+check_graph "missing child of an early nested thread"
+
+# With -qq, exit_group must retire the whole group without exit summaries.
+# A new child can reuse a worker TID and exec before vfork returns.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 clone(child_stack=NULL, flags=SIGCHLD) = 200
+200 execve("/bin/helper", ["helper"], 0x7ffc00000000 /* 1 vars */) = 0
+200 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 201
+200 clone(child_stack=0x2, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 202
+201 exit_group(0) = ?
+100 wait4(200, NULL, 0, NULL) = 200
+100 vfork( <unfinished ...>
+201 execve("/bin/first", ["first"], 0x7ffc00000000 /* 1 vars */) = 0
+100 <... vfork resumed>) = 201
+100 vfork( <unfinished ...>
+202 execve("/bin/second", ["second"], 0x7ffc00000000 /* 1 vars */) = 0
+100 <... vfork resumed>) = 202
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 200 helper
+  +-- 201 first
+  `-- 202 second
+__EOF__
+check_graph "exit_group left stale thread IDs"
+
+# A worker can report the end of a pending syscall after exit_group.
+# That line must not become the beginning of the next TID's lifetime.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x1 /* 1 vars */) = 0
+100 10:00:01 clone(child_stack=NULL, flags=SIGCHLD) = 200
+200 10:00:01 execve("/bin/helper", ["helper"], 0x1 /* 1 vars */) = 0
+200 10:00:02 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 201
+201 10:00:03 pause( <unfinished ...>
+200 10:00:04 exit_group(0) = ?
+201 10:00:04 <... pause resumed>) = ?
+201 10:00:04 +++ exited with 0 +++
+200 10:00:04 +++ exited with 0 +++
+100 10:00:05 wait4(200, NULL, 0, NULL) = 200
+100 10:00:30 clone(child_stack=NULL, flags=SIGCHLD) = 201
+201 10:00:30 execve("/bin/true", ["true"], 0x1 /* 1 vars */) = 0
+201 10:00:30 exit_group(0) = ?
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100-36000 root
+  +-- [0] 200-36001 helper
+  `-- [0] 201-36030 true
+__EOF__
+check_graph "a syscall interrupted by exit_group tainted a reused TID"
+
+sed '/+++ exited with 0 +++/d' "$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+check_graph "a syscall interrupted by quiet exit_group tainted a reused TID"
+
+# A late fork result still belongs to the exiting group.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1 /* 1 vars */) = 0
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+101 clone(child_stack=NULL, flags=SIGCHLD <unfinished ...>
+100 exit_group(0) = ?
+101 <... clone resumed>) = 102
+102 execve("/bin/true", ["true"], 0x1 /* 1 vars */) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  `-- 102 true
+__EOF__
+check_graph "a late fork result was lost after exit_group"
+
+# The provisional group's tasks have all retired by the time it is
+# merged into the real group, but its pending fork can still succeed.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1 /* 1 vars */) = 0
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD <unfinished ...>
+101 clone(child_stack=0x2, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 102
+102 clone(child_stack=NULL, flags=SIGCHLD <unfinished ...>
+101 exit_group(0) = ?
+100 <... clone resumed>) = 101
+102 <... clone resumed>) = 103
+103 execve("/bin/true", ["true"], 0x1 /* 1 vars */) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  `-- 103 true
+__EOF__
+check_graph "merging a retired provisional group lost a late fork result"
+
+# The leader's exit does not stop the clock while a worker is still running.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x7ffc00000000 /* 1 vars */) = 0
+100 10:00:00 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+100 10:00:00 exit(0) = ?
+101 10:00:07 clone(child_stack=NULL, flags=SIGCHLD) = 102
+102 10:00:07 execve("/bin/true", ["true"], 0x7ffc00000000 /* 1 vars */) = 0
+102 10:00:07 exit_group(0) = ?
+101 10:00:08 exit_group(0) = ?
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ [2] 100-36000 root
+  `-- [0] 102-36007 true
+__EOF__
+check_graph "leader exit ended the process before exit_group"
+
+cat >> "$LOG" <<'__EOF__'
+101 10:00:08 +++ exited with 0 +++
+100 10:00:08 +++ exited with 0 +++
+__EOF__
+check_graph "exit summaries changed the process elapsed time"
+
+# Raw exit calls may terminate every task without an exit_group.
+sed 's/^101 \(.*\) exit_group(0)/101 \1 exit(0)/; /+++ exited with 0 +++/d' \
+	"$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+check_graph "last task exit did not end the process"
+
+# In a quiet trace the leader's own successful exec is the only indication
+# that its sibling is gone.  A failed exec or a permission check must
+# leave the sibling alive.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1) = 0
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+100 execve("/bin/missing", ["missing"], 0x1) = -1 ENOENT (No such file or directory)
+100 execveat(AT_FDCWD, "/bin/new", ["new"], NULL, AT_EXECVE_CHECK) = 0
+101 fork() = 102
+102 execve("/bin/first", ["first"], 0x1) = 0
+100 execve("/bin/new", ["new"], 0x1) = 0
+100 vfork( <unfinished ...>
+101 execve("/bin/child", ["child"], 0x1) = 0
+100 <... vfork resumed>) = 101
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 102 first
+ 100 new
+  `-- 101 child
+__EOF__
+check_graph "leader exec retired the wrong worker TIDs"
+
+# A worker that execs takes over the leader's PID, even if the leader
+# already exited.  Its former TID is then available for a new child.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x1 /* 1 vars */) = 0
+100 10:00:01 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+100 10:00:02 exit(0) = ?
+101 10:00:06 execve("/bin/worker", ["worker"], 0x1 /* 1 vars */ <pid changed to 100 ...>
+100 10:00:06 +++ superseded by execve in pid 101 +++
+100 10:00:06 <... execve resumed>) = 0
+100 10:00:07 vfork( <unfinished ...>
+101 10:00:07 execve("/bin/true", ["true"], 0x1 /* 1 vars */) = 0
+100 10:00:07 <... vfork resumed>) = 101
+101 10:00:07 exit_group(0) = ?
+100 10:00:08 exit_group(0) = ?
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ [2] 100-36000 root
+ 100-36000 worker
+  `-- [0] 101-36007 true
+__EOF__
+check_graph "worker exec split the process history"
+
+# The PID-change annotation also suffices without the superseded summary.
+sed '/+++ superseded by execve/d' "$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+check_graph "worker exec lost without the superseded summary"
+
+# When the exec start is already marked unfinished, only the summary
+# links it to the leader.  The leader can resume its own syscall first.
+sed -e 's/ <pid changed to 100 \.\.\.>/ <unfinished ...>/' \
+    -e 's/^100 10:00:02 exit(0) = ?$/100 10:00:02 pause( <unfinished ...>/' \
+    -e '/^101 .* execve.*<unfinished /a\
+100 10:00:06 <... pause resumed>) = ?\
+100 10:00:06 +++ superseded by execve in pid 101 +++
+' "$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+check_graph "worker exec lost after an unfinished start"
+
+# If the exec itself is filtered out, the summary still carries the handoff.
+sed -e '/^101 .* execve("\/bin\/worker"/d' \
+    -e '/<\.\.\. execve resumed>/d' \
+    -e 's/^100 10:00:02 pause( <unfinished \.\.\.>$/100 10:00:02 exit(0) = ?/' \
+    -e '/<\.\.\. pause resumed>/d' "$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+sed '/^ 100-36000 worker$/d' "$EXP" > "$OUT"
+mv "$OUT" "$EXP"
+check_graph "worker exec handoff lost when exec was filtered out"
+
+# execveat uses a dirfd before the path and accepts an empty path.
+cat > "$LOG" <<'__EOF__'
+100 execveat(AT_FDCWD, "/bin/root", ["root"], NULL, 0) = 0
+100 execveat(AT_FDCWD, "/bin/missing", ["missing"], NULL, 0) = -1 ENOENT (No such file or directory)
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+101 execveat(3</bin/worker>, "", ["worker", "arg"], NULL, AT_EMPTY_PATH <pid changed to 100 ...>
+100 +++ superseded by execve in pid 101 +++
+100 <... execveat resumed>) = 0
+100 execveat(AT_FDCWD, "/bin/check", ["check"], NULL, AT_SYMLINK_NOFOLLOW|AT_EXECVE_CHECK) = 0
+100 execveat(-100, "/bin/check", ["check"], NULL, 0x10000) = 0
+100 execveat(-100 /* AT_FDCWD */</cwd>, "/bin/check", ["check"], NULL, 0x10000 /* AT_EXECVE_CHECK */) = 0
+100 execveat(-100 /* AT_FDCWD */</cwd>, "/bin/true", ["true", "AT_EXECVE_CHECK"], NULL, 0) = 0
+100 execveat(AT_FDCWD, "/bin/final", NULL, NULL, 0) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+ 100 worker arg
+ 100 true AT_EXECVE_CHECK
+ 100 final
+__EOF__
+check_graph "execveat was not recorded in the process history"
+
+# With both handoff markers absent, only a matching pending exec in
+# the leader's own thread group may supply the start of the call.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1) = 0
+100 fork() = 200
+200 execve("/bin/helper", ["helper"], 0x1 <unfinished ...>
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+100 clone(child_stack=0x2, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 102
+100 exit(0) = ?
+101 execve("/bin/worker", ["worker"], 0x1 <unfinished ...>
+102 execveat(AT_FDCWD, "/bin/other", ["other"], NULL, 0 <unfinished ...>
+100 <... execve resumed>) = 0 <0.001234>
+200 <... execve resumed>) = 0
+100 fork() = 101
+101 execve("/bin/true", ["true"], 0x1) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  +-- 200 helper
+ 100 worker
+  `-- 101 true
+__EOF__
+check_graph "unambiguous markerless worker exec was lost"
+
+# An execveat permission check cannot have changed its caller's TID.
+sed -e 's|^101 execve.* <unfinished \.\.\.>$|101 execveat(AT_FDCWD, "/bin/worker", ["worker"], NULL, 0 <unfinished ...>|' \
+    -e '/^102 /s/NULL, 0/NULL, AT_EXECVE_CHECK/' \
+    -e '/^100 <\.\.\. execve resumed>/s/execve resumed/execveat resumed/' \
+    "$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+check_graph "an execveat check was mistaken for a markerless handoff"
+
+# Do not guess if multiple workers in the same group match, but do
+# retire their TIDs so a new child doesn't inherit their ownership.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1) = 0
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 101
+100 clone(child_stack=0x2, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 102
+101 execve("/bin/first", ["first"], 0x1 <unfinished ...>
+102 execve("/bin/second", ["second"], 0x1 <unfinished ...>
+100 <... execve resumed>) = 0
+100 vfork( <unfinished ...>
+101 execve("/bin/child", ["child"], 0x1) = 0
+100 <... vfork resumed>) = 101
+__EOF__
+cat > "$EXP" <<__EOF__
+$graph: $LOG: ambiguous start of resumed call on line 6
+ 100 root
+  \`-- 101 child
+__EOF__
+check_graph "ambiguous markerless worker exec should warn without guessing"
+
+# Clone calls can be absent from a filtered trace.  The explicit markers
+# still identify the process even if its leader has called exit.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x1) = 0
+100 10:00:07 exit(0) = ?
+101 10:00:08 execve("/bin/worker", ["worker"], 0x1 <pid changed to 100 ...>
+100 10:00:08 +++ superseded by execve in pid 101 +++
+100 10:00:08 <... execve resumed>) = 0
+100 10:00:14 +++ exited with 0 +++
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ [4] 100-36000 root
+ 100-36000 worker
+__EOF__
+check_graph "filtered clone lost an explicit handoff after leader exit"
+
+# A final exit summary closes the old lifetime.  A later handoff without
+# a visible creation call must not reopen it.
+sed '/^100 .* exit(0) = ?$/a\
+100 10:00:07 +++ exited with 0 +++
+' "$LOG" > "$OUT"
+mv "$OUT" "$LOG"
+echo ' [2] 100-36000 root' > "$EXP"
+check_graph "filtered handoff reopened a lifetime after its exit summary"
+
+# Known workers may exit after the leader's exit call but before an
+# untracked worker takes over the group.
+cat > "$LOG" <<'__EOF__'
+100 10:00:00 execve("/bin/root", ["root"], 0x1) = 0
+100 10:00:01 clone3({flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD}, 88) = 101
+102 10:00:02 gettid() = 102
+100 10:00:03 exit(0) = ?
+102 10:00:04 execve("/bin/worker", ["worker"], 0x1 <unfinished ...>
+101 10:00:07 +++ exited with 0 +++
+100 10:00:08 +++ superseded by execve in pid 102 +++
+100 10:00:08 <... execve resumed>) = 0
+100 10:00:14 +++ exited with 0 +++
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ [4] 100-36000 root
+ 100-36000 worker
+__EOF__
+check_graph "partly filtered clones lost an explicit handoff"
+
+# Reassignment of the old PID (here as a worker TID) also invalidates
+# the old leader record even if exit summaries were omitted.
+cat > "$LOG" <<'__EOF__'
+100 execve("/bin/root", ["root"], 0x1) = 0
+100 fork() = 200
+200 execve("/bin/helper", ["helper"], 0x1) = 0
+200 exit(0) = ?
+100 clone(child_stack=0x1, flags=CLONE_VM|CLONE_SIGHAND|CLONE_THREAD) = 200
+200 exit(0) = ?
+201 execve("/bin/worker", ["worker"], 0x1 <pid changed to 200 ...>
+200 <... execve resumed>) = 0
+__EOF__
+cat > "$EXP" <<'__EOF__'
+ 100 root
+  `-- 200 helper
+__EOF__
+check_graph "filtered handoff reopened a lifetime after its PID was reused"

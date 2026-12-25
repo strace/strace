@@ -5,6 +5,8 @@
 
 # You will probably want to invoke strace with -q as well, and with
 # -s 100 to get complete filenames.
+# To omit exit summaries, use -qq (or --quiet=attach,personality,exit).
+# Unlike -qqq, it keeps the markers needed to identify every worker exec.
 
 # The script can also handle the output with strace -t, -tt, or -ttt.
 # It will add elapsed time for each process in that case.
@@ -18,14 +20,20 @@ use strict;
 use warnings;
 
 my %unfinished;
+# A worker's exec can start under its TID and resume under the leader's.
+my %exec_from;
 my $floatform;
 
 # Scales for strace slowdown.  Make configurable!
 my $scale_factor = 3.5;
+# Active TIDs, including hidden workers, mapped to their process lifetime.
 my %running_fqname;
+# A leader that called exit may still have workers whose clones were filtered.
+my %exited_leader;
 
 while (<>) {
     my ($pid, $call, $args, $result, $time, $time_spent);
+    my ($owner, $exec_tid);
     chop;
     $floatform = 0;
 
@@ -43,18 +51,61 @@ while (<>) {
 	$floatform = 1;
     }
 
-    if (s/ <unfinished ...>$//) {
-	$unfinished{$pid} = $_;
+    if (s/ <pid changed to (\d+) \.\.\.>$//) {
+	$exec_from{$1} = $pid;
+	$unfinished{$pid} = [$_, $running_fqname{$pid}];
 	next;
     }
 
-    if (s/^<... \S+ resumed> //) {
-	unless (exists $unfinished{$pid}) {
-	    print STDERR "$0: $ARGV: cannot find start of resumed call on line $.";
+    if (/^\+\+\+ superseded by execve in pid (\d+) \+\+\+$/) {
+	my $tid = $1;
+	# The summary links an already unfinished exec to the leader's PID.
+	# If the exec was filtered out, the summary alone reports the handoff.
+	if (exists $unfinished{$tid} and
+	    $unfinished{$tid}[0] =~ /^execve(?:at)?\(/) {
+	    $exec_from{$pid} = $tid;
+	} else {
+	    handoff_exec($tid, $pid);
+	}
+	next;
+    }
+
+    if (s/ <unfinished \.\.\.>$//) {
+	$unfinished{$pid} = [$_, $running_fqname{$pid}];
+	next;
+    }
+
+    if (s/^<\.\.\. (\S+) resumed> ?//) {
+	my $resumed = $1;
+	my $tid = $pid;
+	if ($resumed eq 'execve' || $resumed eq 'execveat') {
+	    $exec_tid = delete $exec_from{$pid};
+	    # Without a marker, prefer a matching start under the reported PID.
+	    if (defined $exec_tid) {
+		$tid = $exec_tid;
+	    } elsif (not (exists $unfinished{$pid} and
+			  $unfinished{$pid}[0] =~ /^\Q$resumed\E\(/)) {
+		# Only a successful exec can resume under another PID.
+		if (/\)\s+= 0(?: <[0-9.]+>)?$/) {
+		    my ($worker, $other) = find_exec_workers($pid, $resumed);
+		    if (defined $other) {
+			# The replacement is known even though the command isn't.
+			finish_ambiguous_exec($running_fqname{$worker}, $pid);
+			print STDERR "$0: $ARGV: ambiguous start of resumed call on line $.\n";
+			next;
+		    }
+		    $exec_tid = $worker;
+		}
+		$tid = $exec_tid;
+	    }
+	}
+	unless (defined $tid and exists $unfinished{$tid}) {
+	    print STDERR "$0: $ARGV: cannot find start of resumed call on line $.\n";
 	    next;
 	}
-	$_ = $unfinished{$pid} . $_;
-	delete $unfinished{$pid};
+	my $start;
+	($start, $owner) = @{delete $unfinished{$tid}};
+	$_ = $start . $_;
     }
 
     if (/^--- SIG(\S+) (.*) ---$/) {
@@ -63,28 +114,29 @@ while (<>) {
 	next;
     }
 
-    if (/^\+\+\+ killed by SIG(\S+) \+\+\+$/) {
-	# $pid received signal $1
-	handle_killed($pid, $time);
+    if (/^\+\+\+ killed by SIG\S+(?: \(core dumped\))? \+\+\+$/) {
+	finish_task($pid, $time);
 	next;
     }
 
-    if (/^\+\+\+ exited with (\d+) \+\+\+$/) {
-	# $pid exited $1
-	# currently we don't do anything with this
+    if (/^\+\+\+ exited with \d+ \+\+\+$/) {
+	finish_task($pid, $time);
 	next;
     }
 
     ($call, $args, $result) = /(\S+)\((.*)\)\s+= (.*)$/;
-    if ($result =~ /^(.*) <([0-9.]*)>$/) {
-	($result, $time_spent) = ($1, $2);
-    }
     unless (defined $result) {
 	print STDERR "$0: $ARGV: $.: cannot parse line.\n";
 	next;
     }
+    if ($result =~ /^(.*) <([0-9.]*)>$/) {
+	($result, $time_spent) = ($1, $2);
+    }
 
-    handle_trace($pid, $call, $args, $result, $time);
+    if (defined $exec_tid and $result eq '0') {
+	$owner = handoff_exec($exec_tid, $pid) // $owner;
+    }
+    handle_trace($pid, $call, $args, $result, $time, $owner);
 }
 
 display_trace();
@@ -123,9 +175,13 @@ sub parse_one {
 	}
 	return ($tmp, $in);
     } elsif ($in =~ s/^0x([[:xdigit:]]+)//) {
+	# Tracees can print 64-bit addresses even on 32-bit hosts.
+	no warnings 'portable';
 	return (hex $1, $in);
     } elsif ($in =~ s/^(\d+)//) {
 	return (int $1, $in);
+    } elsif ($in =~ s/^NULL\b//) {
+	return ("NULL", $in);
     } else {
 	print STDERR "$0: $ARGV: $.: unrecognized element.\n";
 	return (undef, $in);
@@ -133,7 +189,7 @@ sub parse_one {
 }
 
 sub parseargs {
-    my ($in) = @_;
+    my ($in, $limit) = @_;
     my @args = ();
     my $tmp;
 
@@ -180,10 +236,13 @@ sub parseargs {
 	    defined $tmp or return undef;
 	    push @args, $tmp;
 	}
+	# Skip a comment after the argument, e.g. "/* 23 vars */".
+	$in =~ s,^ /\*.*?\*/,,;
 	unless (length($in) == 0 or $in =~ s/^, //) {
 	    print STDERR "$0: $ARGV: $.: missing comma.\n";
 	    return undef;
 	}
+	last if @args == $limit;
     }
     return @args;
 }
@@ -191,10 +250,12 @@ sub parseargs {
 
 my $depth = "";
 
-# process info, indexed by pid.
+# Process info, indexed by lifetime ID.
 # fields:
-#    parent         pid number
-#    seq            clones, forks and execs for this pid, in sequence  (array)
+#    parent         parent's lifetime ID
+#    leader         thread-group leader's PID
+#    seq            clones, forks and execs for this lifetime, in order
+#    tasks          set of active TIDs
 
 #  filename and argv (from latest exec)
 #  basename (derived from filename)
@@ -202,52 +263,269 @@ my $depth = "";
 
 my %pr;
 
-sub handle_trace {
-    my ($pid, $call, $args, $result, $time) = @_;
-    my $pid_fqname = $pid . "-" . $time;
+# A PID can be reused even within one timestamp tick.  Only use the PID
+# and start time for display; give each lifetime its own internal ID.
+my $fqname_seq = 0;
+my $root_fqname;
+# A child can run and exit before the parent reports its fork result.
+# Keep its record here until the parent can attach it to the tree.
+my %unparented;
 
-    if (defined $time and not defined $running_fqname{$pid}) {
-	$pr{$pid_fqname}{start} = $time;
-	$running_fqname{$pid} = $pid_fqname;
-    }
-
-    $pid_fqname = $running_fqname{$pid};
-
-    if ($call eq 'execve') {
-	return if $result ne '0';
-
-	my ($filename, $argv) = parseargs($args);
-	my ($basename) = $filename =~ m/([^\/]*)$/;
-	if ($basename ne $$argv[0]) {
-	    $$argv[0] = "$basename($$argv[0])";
-	}
-	my $seq = $pr{$pid_fqname}{seq};
-	$seq = [] if not defined $seq;
-
-	push @$seq, ['EXEC', $filename, $argv];
-
-	$pr{$pid_fqname}{seq} = $seq;
-    } elsif ($call eq 'fork' || $call eq 'clone' || $call eq 'vfork') {
-	return if $result == 0;
-
-	my $seq = $pr{$pid_fqname}{seq};
-	my $result_fqname= $result . "-" . $time;
-	$seq = [] if not defined $seq;
-	push @$seq, ['FORK', $result_fqname];
-	$pr{$pid_fqname}{seq} = $seq;
-	$pr{$result_fqname}{start} = $time;
-	$pr{$result_fqname}{parent} = $pid_fqname;
-	$pr{$result_fqname}{seq} = [];
-	$running_fqname{$result} = $result_fqname;
-    } elsif ($call eq '_exit' || $call eq 'exit_group') {
-	$pr{$running_fqname{$pid}}{end} = $time if defined $time and not defined $pr{$running_fqname{$pid}}{end};
-	delete $running_fqname{$pid};
+sub register_task {
+    my ($tid, $owner) = @_;
+    delete $exited_leader{$tid};
+    $pr{$owner}{tasks}{$tid} = 1;
+    $running_fqname{$tid} = $owner;
+    # A worker can start a syscall before the creating clone returns.
+    # Fill in its owner, but never reassign a call from an older lifetime
+    # when the TID is reused.
+    if (exists $unfinished{$tid} and not defined $unfinished{$tid}[1]) {
+	$unfinished{$tid}[1] = $owner;
     }
 }
 
-sub handle_killed {
+sub new_process {
     my ($pid, $time) = @_;
-    $pr{$pid}{end} = $time if defined $time and not defined $pr{$pid}{end};
+    my $fqname = ++$fqname_seq;
+    $pr{$fqname} = {
+	name => defined $time ? "$pid-$time" : $pid,
+	leader => $pid,
+	start => $time,
+	seq => [],
+	tasks => {},
+    };
+    register_task($pid, $fqname);
+    return $fqname;
+}
+
+sub attach_thread {
+    my ($tid, $owner, $early) = @_;
+    my $group_exit = $pr{$owner}{group_exit};
+    if (not defined $early) {
+	register_task($tid, $owner) unless $group_exit;
+	return;
+    }
+
+    # The thread ran before the creating clone returned.  Keep its events
+    # even if it has already exited, but move only its still-live tasks.
+    for my $elem (@{$pr{$early}{seq}}) {
+	push @{$pr{$owner}{seq}}, $elem;
+	$pr{$elem->[1]}{parent} = $owner if $elem->[0] eq 'FORK';
+    }
+    # Even a retired TID can still report the result of a pending fork.
+    for my $pending (values %unfinished) {
+	$pending->[1] = $owner if ($pending->[1] // 0) == $early;
+    }
+    for my $other_tid (keys %{$pr{$early}{tasks}}) {
+	next if ($running_fqname{$other_tid} // 0) != $early;
+	if ($group_exit) {
+	    delete $running_fqname{$other_tid};
+	} else {
+	    register_task($other_tid, $owner);
+	}
+    }
+    # An early exit_group ends the real group, not just the provisional one.
+    if (not $group_exit and $pr{$early}{group_exit}) {
+	finish_group($owner, $pr{$early}{end});
+    }
+    delete $exited_leader{$tid} if ($exited_leader{$tid} // 0) == $early;
+    delete $pr{$early};
+}
+
+# Return up to two live workers with matching pending execs in this
+# thread group.  Two matches establish the handoff but not the command.
+sub find_exec_workers {
+    my ($pid, $call) = @_;
+    my $worker;
+    for my $tid (keys %unfinished) {
+	next if $tid eq $pid;
+	my ($start, $owner) = @{$unfinished{$tid}};
+	next if $start !~ /^\Q$call\E\(/ or not defined $owner;
+	next if $call eq 'execveat' and execveat_check_only($start);
+	# The worker must still be live, and the leader's PID must not
+	# have been reused by a different lifetime.
+	next if ($running_fqname{$tid} // 0) != $owner;
+	next if ($running_fqname{$pid} // $owner) != $owner;
+	# The old leader may have exited; the lifetime still knows its PID.
+	next if $pr{$owner}{leader} ne $pid;
+	return ($worker, $tid) if defined $worker;
+	$worker = $tid;
+    }
+    return defined $worker ? ($worker) : ();
+}
+
+sub handoff_exec {
+    my ($tid, $pid) = @_;
+    my $owner = $running_fqname{$tid};
+    # An explicit handoff can link an untracked worker to an exited leader.
+    # Markerless callers already know the worker and its lifetime.
+    my $leader = $running_fqname{$pid} // $exited_leader{$pid};
+    if (defined $owner and defined $leader and $owner != $leader and
+	($unparented{$tid} // 0) == $owner) {
+	# The worker exec'd before we saw its creating clone return.
+	delete $unparented{$tid};
+	attach_thread($tid, $leader, $owner);
+	$owner = $leader;
+    }
+    $owner //= $leader;
+    return undef if not defined $owner;
+
+    install_exec_leader($owner, $pid);
+    return $owner;
+}
+
+sub install_exec_leader {
+    my ($owner, $pid) = @_;
+    # A successful exec leaves just one task, now using the leader's PID.
+    # Do not end the process lifetime, even if the old leader had exited.
+    retire_tasks($owner);
+    delete $pr{$owner}{end};
+    # Any pending call under this PID belongs to the displaced leader.
+    delete $unfinished{$pid};
+    register_task($pid, $owner);
+}
+
+sub finish_ambiguous_exec {
+    my ($owner, $pid) = @_;
+    for my $tid (keys %{$pr{$owner}{tasks}}) {
+	delete $unfinished{$tid} if exists $unfinished{$tid}
+	    and ($unfinished{$tid}[1] // 0) == $owner;
+    }
+    install_exec_leader($owner, $pid);
+}
+
+sub execveat_check_only {
+    my ($args) = @_;
+    # The flags are last, even on the unfinished entry line.  Strip the
+    # optional verbose xlat comment before interpreting the flag word.
+    my ($flags) = $args =~ /, ([^,]*?)(?: \/\*[^*]*\*\/)?$/;
+    return 0 if not defined $flags;
+    if ($flags =~ /^0x([[:xdigit:]]+)$/) {
+	return hex($1) & 0x10000; # AT_EXECVE_CHECK
+    }
+    return $flags =~ /^(?:\w+\|)*AT_EXECVE_CHECK(?:\|\w+)*$/;
+}
+
+sub clone_is_thread {
+    my ($args) = @_;
+    # Stop before the optional xlat comment.  Legacy clone may append
+    # the exit signal to the flag word with a pipe.
+    my ($flags) = $args =~ /(?:^|, |\{)flags=([^,}\s]+)/;
+    return 0 if not defined $flags;
+    return 1 if grep { $_ eq 'CLONE_THREAD' } split /\|/, $flags;
+    if ($flags =~ /^0x([[:xdigit:]]+)(?:\||$)/) {
+	no warnings 'portable';
+	return hex($1) & 0x10000; # CLONE_THREAD
+    }
+    return 0;
+}
+
+sub handle_trace {
+    my ($pid, $call, $args, $result, $time, $owner) = @_;
+    my $active = $running_fqname{$pid};
+
+    # A syscall can resume after exit_group has retired its TID.  Keep
+    # real results with the original lifetime, but ignore canceled calls.
+    if (defined $owner and $owner != ($active // 0)) {
+	return if not exists $pr{$owner} or $result =~ /^\?(?:\s|$)/;
+    }
+    my $pid_fqname = $owner // $active;
+
+    if (not defined $pid_fqname) {
+	$pid_fqname = new_process($pid, $time);
+	if (defined $root_fqname) {
+	    $unparented{$pid} = $pid_fqname;
+	} else {
+	    $root_fqname = $pid_fqname;
+	}
+    }
+
+    if ($call eq 'execve' || $call eq 'execveat') {
+	return if $result ne '0';
+	return if $call eq 'execveat' and execveat_check_only($args);
+
+	# Exec discards siblings even when no PID change is reported.
+	retire_tasks($pid_fqname, $pid);
+
+	if ($call eq 'execveat') {
+	    # Skip dirfd, including optional fd and xlat annotations.
+	    unless ($args =~ s{^(?:AT_FDCWD|-?\d+)(?: /\*.*?\*/)?(?:<[^>]*>)?, }{}) {
+		print STDERR "$0: $ARGV: $.: cannot parse execveat dirfd.\n";
+		return;
+	    }
+	}
+	# Environment and flags are not used in the graph.
+	my ($filename, $argv) = parseargs($args, 2);
+	return if not defined $filename or not defined $argv;
+	$argv = [] if $argv eq 'NULL';
+	return if ref $argv ne 'ARRAY';
+
+	# An execveat with AT_EMPTY_PATH can name the executable by fd alone.
+	# With no basename, show argv[0] if available, or "(anon)" otherwise.
+	my ($basename) = $filename =~ m/([^\/]*)$/;
+	if (not @$argv) {
+	    push @$argv, length($basename) ? $basename : '(anon)';
+	} elsif (length($basename) and $basename ne $$argv[0]) {
+	    $$argv[0] = "$basename($$argv[0])";
+	}
+	push @{$pr{$pid_fqname}{seq}}, ['EXEC', $filename, $argv];
+    } elsif ($call eq 'fork' || $call eq 'vfork' ||
+	     $call eq 'clone' || $call eq 'clone3') {
+	return if $result !~ /^[1-9][0-9]*$/;
+
+	my $result_fqname = delete $unparented{$result};
+	if (($call eq 'clone' || $call eq 'clone3') and clone_is_thread($args)) {
+	    attach_thread($result, $pid_fqname, $result_fqname);
+	    return;
+	}
+	if (not defined $result_fqname) {
+	    $result_fqname = new_process($result, $time);
+	}
+	push @{$pr{$pid_fqname}{seq}}, ['FORK', $result_fqname];
+	$pr{$result_fqname}{parent} = $pid_fqname;
+    } elsif ($call eq 'exit_group') {
+	finish_group($pid_fqname, $time);
+    } elsif ($call eq '_exit' || $call eq 'exit') {
+	finish_task($pid, $time, 1);
+    }
+}
+
+sub finish_task {
+    my ($pid, $time, $raw_exit) = @_;
+    # An exit or death summary confirms that the leader is gone, not
+    # merely waiting for its workers to exit or exec.
+    delete $exited_leader{$pid} unless $raw_exit;
+    my $pid_fqname = delete $running_fqname{$pid};
+    return if not defined $pid_fqname;
+
+    # The leader can exit while other threads are still running.
+    delete $pr{$pid_fqname}{tasks}{$pid};
+    if ($raw_exit and $pr{$pid_fqname}{leader} eq $pid) {
+	$exited_leader{$pid} = $pid_fqname;
+    }
+    $pr{$pid_fqname}{end} = $time
+	if defined $time and not keys %{$pr{$pid_fqname}{tasks}};
+}
+
+sub retire_tasks {
+    my ($fqname, $keep_tid) = @_;
+    for my $tid (keys %{$pr{$fqname}{tasks}}) {
+	next if defined $keep_tid and $tid eq $keep_tid;
+	delete $running_fqname{$tid} if ($running_fqname{$tid} // 0) == $fqname;
+	delete $pr{$fqname}{tasks}{$tid};
+    }
+}
+
+sub finish_group {
+    my ($fqname, $time) = @_;
+
+    # Quiet traces omit exit summaries.  Clear every TID now so that a
+    # child reusing one can run before its parent's fork returns.
+    retire_tasks($fqname);
+    my $leader = $pr{$fqname}{leader};
+    delete $exited_leader{$leader} if ($exited_leader{$leader} // 0) == $fqname;
+    $pr{$fqname}{group_exit} = 1;
+    $pr{$fqname}{end} = $time if defined $time;
 }
 
 sub straight_seq {
@@ -281,6 +559,7 @@ sub first_exec {
 sub display_pid_trace {
     my ($pid, $lead) = @_;
     my $i = 0;
+    my $name = $pr{$pid}{name};
     my @seq = @{$pr{$pid}{seq}};
     my $elapsed;
 
@@ -303,10 +582,10 @@ sub display_pid_trace {
 	if ($$elem[0] eq 'EXEC') {
 	    my $argv = $$elem[2];
 	    if (defined $elapsed) {
-		print "$lead [$elapsed] $pid @$argv\n";
+		print "$lead [$elapsed] $name @$argv\n";
 		undef $elapsed;
 	    } else {
-		print "$lead $pid @$argv\n";
+		print "$lead $name @$argv\n";
 	    }
 	} elsif ($$elem[0] eq 'FORK') {
 	    if ($i == 1) {
@@ -332,7 +611,8 @@ sub display_pid_trace {
 sub display_trace {
     my ($startpid) = @_;
 
-    $startpid = (keys %pr)[0];
+    $startpid = $root_fqname;
+    return if not defined $startpid;
     while ($pr{$startpid}{parent}) {
 	$startpid = $pr{$startpid}{parent};
     }
