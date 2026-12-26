@@ -1422,26 +1422,38 @@ proc_pid_tracer(int pid)
 	return tracer;
 }
 
-/* Returns the thread group ID (tgid) of a task, or -1 on error. */
-static int
-proc_pid_tgid(int pid)
+/*
+ * Returns true if a task is a thread group leader (a process, not a thread).
+ * Pid and Tgid are read from the same /proc/<pid>/status so they share a PID
+ * namespace; returns true on error so a failed lookup never follows a process.
+ */
+static bool
+proc_pid_is_leader(int pid)
 {
 	int proc_pid = get_proc_pid(pid);
 	if (!proc_pid)
-		return -1;
+		return true;
 
 	char path[sizeof("/proc/%d/status") + sizeof(int) * 3];
 	xsprintf(path, "/proc/%d/status", proc_pid);
 	FILE *fp = fopen_stream(path, "r");
 	if (!fp)
-		return -1;
+		return true;
 	char line[256];
-	int tgid = -1;
-	while (fgets(line, sizeof(line), fp))
-		if (sscanf(line, "Tgid: %d", &tgid) == 1)
+	int tid = 0, tgid = 0;
+	bool have_tid = false, have_tgid = false;
+	while (fgets(line, sizeof(line), fp)) {
+		if (!have_tid && sscanf(line, "Pid: %d", &tid) == 1)
+			have_tid = true;
+		else if (!have_tgid && sscanf(line, "Tgid: %d", &tgid) == 1)
+			have_tgid = true;
+		if (have_tid && have_tgid)
 			break;
+	}
 	fclose(fp);
-	return tgid;
+	if (!have_tid || !have_tgid)
+		return true;
+	return tid == tgid;
 }
 
 /* Returns true if strace holds CAP_SYS_PTRACE. */
@@ -1547,6 +1559,14 @@ attach_tcb(struct tcb *const tcp)
 				continue;
 
 			int tid = string_to_uint(de->d_name);
+			if (tid <= 0)
+				continue;
+			/*
+			 * The task directory lists tids in the procfs PID
+			 * namespace; translate to strace's namespace before
+			 * passing them to ptrace().
+			 */
+			tid = get_strace_pid(tid);
 			if (tid <= 0 || tid == tcp->pid)
 				continue;
 
@@ -2514,7 +2534,8 @@ init(int argc, char *argv[])
 		{ "daemonized",		optional_argument, 0, GETOPT_DAEMONIZE },
 		{ "env",		required_argument, 0, 'E' },
 		{ "follow-forks",	no_argument,	   0, GETOPT_FOLLOWFORKS },
-		{ "follow-threads",	no_argument,	   0, GETOPT_FOLLOWTHREADS },
+		{ "follow-threads",	no_argument,	   0,
+			GETOPT_FOLLOWTHREADS },
 		{ "output-separately",	no_argument,	   0,
 			GETOPT_OUTPUT_SEPARATELY },
 		{ "help",		no_argument,	   0, 'h' },
@@ -3029,17 +3050,7 @@ init(int argc, char *argv[])
 		}
 	}
 
-	if (optF) {
-		if (followfork) {
-			error_msg("deprecated option -F ignored");
-		} else {
-			error_msg("option -F is deprecated, "
-				  "please use -f/--follow-forks instead");
-			followfork = true;
-		}
-	}
-
-	if (followfork && followthread) {
+	if ((followfork || optF) && followthread) {
 		error_msg_and_die("--follow-forks and --follow-threads cannot"
 				  " be provided simultaneously");
 	}
@@ -3067,6 +3078,16 @@ init(int argc, char *argv[])
 			  " attached with -p");
 		if (argc == 0)
 			seccomp_filtering = false;
+	}
+
+	if (optF) {
+		if (followfork) {
+			error_msg("deprecated option -F ignored");
+		} else {
+			error_msg("option -F is deprecated, "
+				  "please use -f/--follow-forks instead");
+			followfork = true;
+		}
 	}
 
 	if (output_separately && cflag) {
@@ -3193,13 +3214,10 @@ init(int argc, char *argv[])
 		run_gid = getgid();
 	}
 
-	if (followfork)
+	if (followfork || followthread)
 		ptrace_setoptions |= PTRACE_O_TRACECLONE |
 				     PTRACE_O_TRACEFORK |
 				     PTRACE_O_TRACEVFORK;
-
-	if (followthread)
-		ptrace_setoptions |= PTRACE_O_TRACECLONE;
 
 	if (seccomp_filtering)
 		check_seccomp_filter();
@@ -3527,10 +3545,13 @@ maybe_allocate_tcb(const int pid, int status)
 	}
 	if (followfork || followthread) {
 		/* In --follow-threads mode, don't follow new processes. */
-		if (followthread && proc_pid_tgid(pid) == pid) {
-			ptrace(PTRACE_DETACH, pid, NULL, 0L);
-			debug_msg("detached non-thread pid %d"
-				  " in --follow-threads mode", pid);
+		if (followthread && proc_pid_is_leader(pid)) {
+			if (ptrace(PTRACE_DETACH, pid, NULL, 0L) < 0)
+				debug_perror_msg("PTRACE_DETACH of non-thread"
+						 " pid %d", pid);
+			else
+				debug_msg("detached non-thread pid %d"
+					  " in --follow-threads mode", pid);
 			return NULL;
 		}
 		/* We assume it's a fork/vfork/clone child */

@@ -56,6 +56,7 @@ strace \- trace system calls and signals
 .OP \-S sortby
 .OP \-U columns
 .OP \-X format
+.OP \-\-follow\-threads
 .OP \-\-seccomp\-bpf
 .if '@ENABLE_STACKTRACE_FALSE@'#' .OP \-\-stack\-trace\-frame\-limit\fR=\fIlimit\fR
 .OP \-\-syscall\-limit=\fIlimit\fR
@@ -81,6 +82,7 @@ strace \- trace system calls and signals
 .OM \-P path
 .OP \-S sortby
 .OP \-U columns
+.OP \-\-follow\-threads
 .OP \-\-seccomp\-bpf
 .OP \-\-syscall\-limit=\fIlimit\fR
 .OP \-\-tips\fR[=\fIformat\fR]
@@ -472,6 +474,8 @@ is multi-threaded, using
 .I PID
 attaches to all of its threads, not just the one with
 .IR thread_id " = " PID .
+This option cannot be used together with
+.BR \-f / \-\-follow\-forks .
 .TP
 .B \-\-output\-separately
 If the

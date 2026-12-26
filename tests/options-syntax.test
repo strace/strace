@@ -119,6 +119,11 @@ check_h 'Too many -D'\''s (4), maximum supported -D count is 3' -DDDD /bin/true
 check_e '-D and --daemonize cannot be provided simultaneously' -D --daemonize -p $$
 check_e '-D and --daemonize cannot be provided simultaneously' --daemonize -D -p $$
 check_e '-D and --daemonize cannot be provided simultaneously' --daemonize -v -D /bit/true
+
+check_e '-f and --follow-threads cannot be provided simultaneously' -f --follow-threads -p $$
+check_e '-f and --follow-threads cannot be provided simultaneously' --follow-threads -f -p $$
+check_e '--follow-forks and --follow-threads cannot be provided simultaneously' --follow-forks --follow-threads -p $$
+check_e '--follow-forks and --follow-threads cannot be provided simultaneously' -F --follow-threads -p $$
 check_h "invalid --daemonize argument: 'pgr'" --daemonize=pgr
 check_h '-c/--summary-only and -C/--summary are mutually exclusive' -c -C true
 check_h '-c/--summary-only and -C/--summary are mutually exclusive' --summary-only --summary true
