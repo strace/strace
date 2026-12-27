@@ -14,15 +14,17 @@ struct dyxlat {
 };
 
 struct dyxlat *
-dyxlat_alloc(const size_t nmemb, enum xlat_type type)
+dyxlat_alloc(const size_t nmemb)
 {
 	struct dyxlat *const dyxlat = xmalloc(sizeof(*dyxlat));
 
-	dyxlat->xlat.type = type;
-	dyxlat->xlat.size = 0;
 	dyxlat->allocated = nmemb;
-	dyxlat->xlat.data = dyxlat->data = xgrowarray(NULL, &dyxlat->allocated,
-						      sizeof(struct xlat_data));
+	dyxlat->data = xgrowarray(NULL, &dyxlat->allocated,
+				  sizeof(*dyxlat->data));
+	dyxlat->xlat = (struct xlat) {
+		.data = dyxlat->data,
+		.type = XT_NORMAL,
+	};
 
 	return dyxlat;
 }

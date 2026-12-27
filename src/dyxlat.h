@@ -16,7 +16,8 @@
 
 struct dyxlat;
 
-struct dyxlat *dyxlat_alloc(size_t nmemb, enum xlat_type type);
+/* Dynamic tables expose an XT_NORMAL xlat view. */
+struct dyxlat *dyxlat_alloc(size_t nmemb);
 void dyxlat_free(struct dyxlat *);
 const struct xlat *dyxlat_get(const struct dyxlat *);
 void dyxlat_add_pair(struct dyxlat *, uint64_t val, const char *str,

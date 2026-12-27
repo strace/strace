@@ -52,8 +52,13 @@ assert_str(const char *const msg, const char *const expected,
 static void
 test_empty_table(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2, XT_NORMAL);
+	struct dyxlat *d = dyxlat_alloc(2);
+	const struct xlat *const x = dyxlat_get(d);
 
+	if (x->type != XT_NORMAL)
+		error_msg_and_fail("dynamic table does not use XT_NORMAL");
+	if (x->flags_mask || x->flags_strsz)
+		error_msg_and_fail("dynamic table has nonzero flag metadata");
 	assert_size("empty table", 0, d);
 	assert_str("lookup in empty table", NULL, lookup_val(d, 1));
 	dyxlat_free(d);
@@ -62,7 +67,7 @@ test_empty_table(void)
 static void
 test_zero_capacity(void)
 {
-	struct dyxlat *d = dyxlat_alloc(0, XT_NORMAL);
+	struct dyxlat *d = dyxlat_alloc(0);
 
 	assert_size("zero capacity initial empty", 0, d);
 	dyxlat_add_pair(d, 1, "foo", 3);
@@ -77,7 +82,7 @@ test_zero_capacity(void)
 static void
 test_basic(void)
 {
-	struct dyxlat *d = dyxlat_alloc(4, XT_NORMAL);
+	struct dyxlat *d = dyxlat_alloc(4);
 
 	assert_size("initial empty", 0, d);
 
@@ -100,7 +105,7 @@ test_basic(void)
 static void
 test_oob_same_val_trailing_nul(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2, XT_NORMAL);
+	struct dyxlat *d = dyxlat_alloc(2);
 
 	/*
 	 * When len includes the terminating NUL byte, xstrndup allocates
@@ -121,7 +126,7 @@ test_oob_same_val_trailing_nul(void)
 static void
 test_empty_string(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2, XT_NORMAL);
+	struct dyxlat *d = dyxlat_alloc(2);
 
 	/* Empty string with len = 0 */
 	dyxlat_add_pair(d, 10, "", 0);
@@ -142,7 +147,7 @@ test_empty_string(void)
 static void
 test_subslice_without_nul(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2, XT_NORMAL);
+	struct dyxlat *d = dyxlat_alloc(2);
 	const char buf[] = "abcdefgh";
 
 	dyxlat_add_pair(d, 20, buf, 3);
@@ -159,7 +164,7 @@ test_subslice_without_nul(void)
 static void
 test_update(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2, XT_NORMAL);
+	struct dyxlat *d = dyxlat_alloc(2);
 
 	dyxlat_add_pair(d, 30, "foobar", 6);
 	assert_str("initial foobar", "foobar", lookup_val(d, 30));
@@ -190,7 +195,7 @@ test_update(void)
 static void
 test_nul_followed_by_bytes(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2, XT_NORMAL);
+	struct dyxlat *d = dyxlat_alloc(2);
 	static const char buf[] = { 'f', 'o', 'o', '\0', 'e', 'x', 't' };
 
 	dyxlat_add_pair(d, 50, buf, sizeof(buf));
@@ -212,7 +217,7 @@ test_nul_followed_by_bytes(void)
 static void
 test_grow_array(void)
 {
-	struct dyxlat *d = dyxlat_alloc(2, XT_NORMAL);
+	struct dyxlat *d = dyxlat_alloc(2);
 	char buf[32];
 
 	for (uint64_t i = 1; i <= 64; ++i) {
