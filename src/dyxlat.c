@@ -10,8 +10,14 @@
 struct dyxlat {
 	size_t allocated;
 	struct xlat xlat;
-	struct xlat_data *data;
 };
+
+static struct xlat_data *
+dyxlat_data(struct dyxlat *const dyxlat)
+{
+	/* Unlike a static xlat, dyxlat owns this writable array. */
+	return (struct xlat_data *) dyxlat->xlat.data;
+}
 
 struct dyxlat *
 dyxlat_alloc(const size_t nmemb)
@@ -19,10 +25,9 @@ dyxlat_alloc(const size_t nmemb)
 	struct dyxlat *const dyxlat = xmalloc(sizeof(*dyxlat));
 
 	dyxlat->allocated = nmemb;
-	dyxlat->data = xgrowarray(NULL, &dyxlat->allocated,
-				  sizeof(*dyxlat->data));
 	dyxlat->xlat = (struct xlat) {
-		.data = dyxlat->data,
+		.data = xgrowarray(NULL, &dyxlat->allocated,
+				   sizeof(struct xlat_data)),
 		.type = XT_NORMAL,
 	};
 
@@ -32,12 +37,14 @@ dyxlat_alloc(const size_t nmemb)
 void
 dyxlat_free(struct dyxlat *const dyxlat)
 {
+	struct xlat_data *const data = dyxlat_data(dyxlat);
+
 	for (size_t i = 0; i < dyxlat->xlat.size; ++i) {
-		free((void *) dyxlat->data[i].str);
-		dyxlat->data[i].str = NULL;
+		free((void *) data[i].str);
+		data[i].str = NULL;
 	}
 
-	free(dyxlat->data);
+	free(data);
 	dyxlat->xlat.data = NULL;
 	free(dyxlat);
 }
@@ -52,24 +59,26 @@ void
 dyxlat_add_pair(struct dyxlat *const dyxlat, const uint64_t val,
 		const char *const str, const size_t len)
 {
+	struct xlat_data *data = dyxlat_data(dyxlat);
+
 	for (size_t i = 0; i < dyxlat->xlat.size; ++i) {
-		if (dyxlat->data[i].val == val) {
-			if (strncmp(dyxlat->data[i].str, str, len) == 0
-			    && strlen(dyxlat->data[i].str) <= len)
+		if (data[i].val == val) {
+			if (strncmp(data[i].str, str, len) == 0
+			    && strlen(data[i].str) <= len)
 				return;
 
-			free((void *) dyxlat->data[i].str);
-			dyxlat->data[i].str = xstrndup(str, len);
+			free((void *) data[i].str);
+			data[i].str = xstrndup(str, len);
 			return;
 		}
 	}
 
-	if (dyxlat->xlat.size >= dyxlat->allocated)
-		dyxlat->xlat.data = dyxlat->data =
-			xgrowarray(dyxlat->data, &dyxlat->allocated,
-				   sizeof(struct xlat_data));
+	if (dyxlat->xlat.size >= dyxlat->allocated) {
+		data = xgrowarray(data, &dyxlat->allocated, sizeof(*data));
+		dyxlat->xlat.data = data;
+	}
 
-	dyxlat->data[dyxlat->xlat.size].val = val;
-	dyxlat->data[dyxlat->xlat.size].str = xstrndup(str, len);
+	data[dyxlat->xlat.size].val = val;
+	data[dyxlat->xlat.size].str = xstrndup(str, len);
 	dyxlat->xlat.size++;
 }
