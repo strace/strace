@@ -7,6 +7,8 @@ Noteworthy changes in release ?.? (????-??-??)
     mappings from observed CTRL_CMD_NEWFAMILY responses received by tracees.
 
 * Bug fixes
+  * Fixed missing trace entries under --seccomp-bpf for syscall numbers
+    beyond strace's syscall tables.
   * Fixed strace-graph parsing of current strace output, including
     clone3 calls.
   * Fixed strace-graph process trees for traces without timestamps and
