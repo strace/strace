@@ -164,6 +164,7 @@ check_PROGRAMS = $(PURE_EXECUTABLES) \
 	filter-unavailable \
 	filter_seccomp-flag \
 	filter_seccomp-perf \
+	filter_seccomp-unknown \
 	fork--pidns-translation \
 	fork-f \
 	fork-in-thread \
@@ -706,6 +707,7 @@ MISC_TESTS = \
 	filter-unavailable.test \
 	filter_seccomp-exitkill.test \
 	filter_seccomp-perf.test \
+	filter_seccomp-unknown.test \
 	filtering_fd-syntax.test \
 	filtering_syscall-syntax.test \
 	first_exec_failure.test \

@@ -1,0 +1,59 @@
+#!/bin/sh
+#
+# Check that the binary seccomp filter traces out-of-range syscalls.
+#
+# Copyright (c) 2026 The strace developers.
+# All rights reserved.
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+. "${srcdir=.}/init.sh"
+. "${srcdir=.}/filter_seccomp.sh"
+
+if [ "$MIPS_ABI" = o32 ]; then
+	skip_ "mips $MIPS_ABI is not supported by this test yet"
+fi
+
+check_prog diff
+check_prog sed
+
+run_prog > "$EXP"
+
+# Select a fragmented set of known syscalls to favor the bitmap filter.
+run_strace -d -f --seccomp-bpf -e 'trace=/^[a-m]' "../$NAME" \
+	> /dev/null 2> "$LOG.bpf"
+
+# A pass with the linear backend would not cover the regression.
+bitmap_insn='STMT(BPF_RSH, 5)'
+grep -F "$bitmap_insn" "$LOG.bpf" > /dev/null ||
+	skip_ 'binary seccomp filter was not selected'
+
+list_unknown_syscalls()
+{
+	sed -n 's/^[0-9][0-9]* *\(syscall_0x[0-9a-f][0-9a-f]*\)(.*/\1/p' \
+		"$1"
+}
+
+list_unknown_syscalls "$LOG" > "$OUT"
+
+trace_linear()
+(
+	LOG="$LOG.linear"
+	# Trace a single known syscall to favor the linear backend.
+	run_strace -d -f --seccomp-bpf -e trace=fchdir "../$NAME" \
+		> /dev/null 2> "$LOG.bpf"
+	grep -F 'STMT(BPF_RET, SECCOMP_RET_TRACE)' "$LOG.bpf" > /dev/null &&
+		! grep -F "$bitmap_insn" "$LOG.bpf" > /dev/null
+)
+
+# An inherited filter can override SECCOMP_RET_TRACE for the probes.
+# Only skip a mismatch if a confirmed linear filter sees the same calls.
+if ! diff "$EXP" "$OUT" > /dev/null &&
+   grep -E '^Seccomp:[[:space:]]*2$' /proc/self/status > /dev/null 2>&1 &&
+   trace_linear &&
+   list_unknown_syscalls "$LOG.linear" > "$OUT.linear" &&
+   diff "$OUT" "$OUT.linear" > /dev/null; then
+	skip_ 'both backends miss syscall probes under inherited seccomp'
+fi
+
+match_diff "$OUT" "$EXP"

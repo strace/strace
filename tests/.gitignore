@@ -198,6 +198,7 @@ file_setattr-yy
 filter-unavailable
 filter_seccomp-flag
 filter_seccomp-perf
+filter_seccomp-unknown
 finit_module
 flock
 fork--pidns-translation
