@@ -520,7 +520,6 @@ binary_match_filter_generator(struct sock_filter *filter, bool *overflow)
 		SET_BPF_STMT(&filter[pos++], BPF_ALU | BPF_LSH | BPF_X, 0);
 		SET_BPF_STMT(&filter[pos++], BPF_MISC | BPF_TAX, 0);
 
-		/* A = nr / 32 = n >> 5; */
 		SET_BPF_STMT(&filter[pos++], BPF_LD | BPF_W | BPF_ABS,
 			     offsetof(struct seccomp_data, nr));
 		if (audit_arch_vec[p].flag) {
@@ -528,6 +527,15 @@ binary_match_filter_generator(struct sock_filter *filter, bool *overflow)
 			SET_BPF_STMT(&filter[pos++], BPF_ALU | BPF_AND | BPF_K,
 				     ~audit_arch_vec[p].flag);
 		}
+		/*
+		 * Check the syscall number with the ABI flag cleared before
+		 * shifting it. A bucket index cannot distinguish valid numbers
+		 * from unused bits in a partially filled final bucket. Numbers
+		 * beyond the last bucket would fall through to RET_ALLOW.
+		 */
+		SET_BPF_JUMP(&filter[pos++], BPF_JMP | BPF_JGE | BPF_K,
+			     nsyscall_vec[p], JMP_PLACEHOLDER_TRACE, 0);
+		/* A = nr / 32 = nr >> 5; */
 		SET_BPF_STMT(&filter[pos++], BPF_ALU | BPF_RSH | BPF_K, 5);
 
 		for (i = 0; i < nsyscall_vec[p] && pos <= BPF_MAXINSNS; ++i) {
