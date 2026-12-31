@@ -67,6 +67,13 @@ test_mmsg_name(const int send_fd, const int recv_fd)
 	TAIL_ALLOC_OBJECT_CONST_ARR(struct iovec, send_iov, IOV_MAX1);
 	TAIL_ALLOC_OBJECT_CONST_ARR(struct mmsghdr, send_mh, IOV_MAX1);
 
+	/*
+	 * The 64-bit Linux syscall ABI reads msg_iovlen and msg_controllen
+	 * as 64-bit lengths.  Musl lays out each as a 32-bit field plus
+	 * padding, so clear the 0xff bytes left by tail_alloc.
+	 */
+	memset(send_mh, 0, sizeof(*send_mh) * IOV_MAX1);
+
 	int rc;
 
 	for (int i = 0; i < IOV_MAX1; ++i) {
@@ -160,6 +167,9 @@ test_mmsg_name(const int send_fd, const int recv_fd)
 	TAIL_ALLOC_OBJECT_CONST_ARR(char, recv_buf, IOV_MAX1);
 	TAIL_ALLOC_OBJECT_CONST_ARR(struct iovec, recv_iov, IOV_MAX1);
 	TAIL_ALLOC_OBJECT_CONST_ARR(struct mmsghdr, recv_mh, IOV_MAX1);
+
+	/* Clear the same padding before calling recvmmsg directly. */
+	memset(recv_mh, 0, sizeof(*recv_mh) * IOV_MAX1);
 
 	for (int i = 0; i < IOV_MAX1; ++i) {
 		recv_iov[i].iov_base = &recv_buf[i];
