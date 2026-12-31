@@ -21,9 +21,15 @@
 # include <sys/xattr.h>
 # include <netinet/in.h>
 # include "test_netlink.h"
+# include <linux/net.h>
 # include <linux/sock_diag.h>
 # include <linux/netlink_diag.h>
+# include "scno.h"
 # include "xmalloc.h"
+
+# ifndef __NR_sendto
+#  define __NR_sendto -1
+# endif
 
 static void
 send_query(const int fd)
@@ -43,8 +49,11 @@ send_query(const int fd)
 	long rc;
 	const char *errstr;
 
-	/* zero address */
-	rc = sendto(fd, NULL, sizeof(*req), MSG_DONTWAIT, NULL, 0);
+	/* The invalid buffer must reach the kernel, not libc fortification. */
+	rc = socketcall(__NR_sendto, SYS_SENDTO,
+			fd, 0, sizeof(*req), MSG_DONTWAIT, 0, 0);
+	if (rc < 0 && errno == ENOSYS)
+		perror_msg_and_skip("sendto");
 	printf("sendto(%d, NULL, %u, MSG_DONTWAIT, NULL, 0) = %s\n",
 	       fd, (unsigned) sizeof(*req), sprintrc(rc));
 

@@ -26,7 +26,8 @@ Noteworthy changes in release ?.? (????-??-??)
     building from a release tarball.
   * configure now requires GNU awk (gawk), even with --disable-mpers.
   * Fixed a test-suite build failure with newer musl headers.
-  * Fixed a recvfrom test build failure with Alpine's fortified headers.
+  * Fixed recvfrom and netlink_protocol test build failures with Alpine's
+    fortified headers.
   * Fixed a readlinkat test failure when linked statically with glibc.
 
 Noteworthy changes in release 7.4 (2026-12-22)
