@@ -7,15 +7,41 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-#define TEST_SYSCALL_NAME recvfrom
-#define TEST_SYSCALL_PREPARE send_un()
-#define PREFIX_S_ARGS	, recv_buf, 1, 0
-#define PREFIX_S_STR	", \"A\", 1, 0"
-#define PREFIX_F_ARGS	, 0, 1, 0
-#define PREFIX_F_STR	", NULL, 1, 0"
+#include "tests.h"
+#include "scno.h"
+
+#if defined __NR_recvfrom || defined __NR_socketcall
+
+# include <sys/socket.h>
+# include <linux/net.h>
+
+# ifndef __NR_recvfrom
+#  define __NR_recvfrom -1
+# endif
+
+/*
+ * The failure cases deliberately pair a NULL buffer with a nonzero length.
+ * Let the kernel reject those calls rather than the fortified libc wrapper.
+ */
+static ssize_t
+do_recvfrom(int fd, void *buf, size_t len, int flags, void *addr,
+	    socklen_t *addrlen)
+{
+	return socketcall(__NR_recvfrom, SYS_RECVFROM,
+			  fd, (long) buf, len, flags, (long) addr,
+			  (long) addrlen);
+}
+
+# define TEST_SYSCALL_NAME do_recvfrom
+# define TEST_SYSCALL_STR "recvfrom"
+# define TEST_SYSCALL_PREPARE send_un()
+# define PREFIX_S_ARGS	, recv_buf, 1, 0
+# define PREFIX_S_STR	", \"A\", 1, 0"
+# define PREFIX_F_ARGS	, 0, 1, 0
+# define PREFIX_F_STR	", NULL, 1, 0"
 static void send_un(void);
 static char recv_buf[1];
-#include "sockname.c"
+# include "sockname.c"
 
 static int cfd;
 
@@ -67,3 +93,9 @@ main(void)
 	puts("+++ exited with 0 +++");
 	return 0;
 }
+
+#else
+
+SKIP_MAIN_UNDEFINED("__NR_recvfrom || __NR_socketcall")
+
+#endif
