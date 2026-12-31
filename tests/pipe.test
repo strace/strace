@@ -10,10 +10,13 @@
 . "${srcdir=.}/init.sh"
 
 run_prog
-run_strace -a13 -epipe $args
+run_strace -a13 -e trace=pipe,pipe2 $args
 
 check_prog grep
-LC_ALL=C grep -x "pipe(.*" "$LOG" > /dev/null ||
-	skip_ 'test executable does not use pipe syscall'
+# Skip only when the libc fallback actually used pipe2.
+if ! LC_ALL=C grep -q '^pipe(' "$LOG" &&
+   LC_ALL=C grep -Fxq 'pipe2([0, 1], 0) = 0' "$LOG"; then
+	skip_ 'libc pipe wrapper used pipe2 instead of pipe'
+fi
 
 match_diff
