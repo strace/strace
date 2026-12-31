@@ -52,7 +52,7 @@ sendmsg_badfd(const struct msghdr *const mh)
 	 * the fd.  The musl wrapper can reject large control buffers or
 	 * dereference a deliberately inaccessible header before the syscall.
 	 */
-	return socketcall(__NR_sendmsg, SC_sendmsg, -1, (long) mh, 0, 0, 0);
+	return socketcall(__NR_sendmsg, SC_sendmsg, -1, (long) mh, 0, 0, 0, 0);
 }
 
 static struct cmsghdr *

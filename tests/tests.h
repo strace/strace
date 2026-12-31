@@ -427,8 +427,8 @@ const char *sprintxval_verbose(const struct xlat *, const unsigned long long,
 # endif
 
 /* Invoke a socket syscall, either directly or via __NR_socketcall. */
-int socketcall(const int nr, const int call,
-	       long a1, long a2, long a3, long a4, long a5);
+long socketcall(const int nr, const int call,
+		long a1, long a2, long a3, long a4, long a5, long a6);
 
 /* Invoke a prctl syscall with very specific arguments for use as a marker.  */
 long prctl_marker(void);

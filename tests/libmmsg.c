@@ -28,7 +28,7 @@ recv_mmsg(const int fd, struct mmsghdr *const vec,
 	  kernel_old_timespec_t *const timeout)
 {
 	int rc = socketcall(__NR_recvmmsg, SC_recvmmsg,
-			    fd, (long) vec, vlen, flags, (long) timeout);
+			    fd, (long) vec, vlen, flags, (long) timeout, 0);
 
 	if (rc < 0 && ENOSYS == errno)
 		perror_msg_and_skip("recvmmsg");
@@ -41,7 +41,7 @@ send_mmsg(const int fd, struct mmsghdr *const vec,
 	  const unsigned int vlen, const unsigned int flags)
 {
 	int rc = socketcall(__NR_sendmmsg, SC_sendmmsg,
-			    fd, (long) vec, vlen, flags, 0);
+			    fd, (long) vec, vlen, flags, 0, 0);
 
 	if (rc < 0 && ENOSYS == errno)
 		perror_msg_and_skip("sendmmsg");

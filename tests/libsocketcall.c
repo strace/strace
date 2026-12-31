@@ -15,18 +15,20 @@
 
 /*
  * Invoke a socket syscall, either directly or via __NR_socketcall.
- * if nr == -1, no direct syscall invocation will be made.
+ * If nr == -1, no direct syscall invocation will be made.
+ * Pad unused arguments with zero; the kernel consumes only those it needs.
  */
-int
+long
 socketcall(const int nr, const int call,
-	   long a1, long a2, long a3, long a4, long a5)
+	   long a1, long a2, long a3, long a4, long a5, long a6)
 {
-	int rc = -1;
+	long rc = -1;
 	errno = ENOSYS;
 
 #ifdef __NR_socketcall
 	static int have_socketcall = -1;
 
+	/* An invalid subcall returns EINVAL without tracing a socket operation. */
 	if (have_socketcall < 0) {
 		if (syscall(__NR_socketcall, 0L, 0L, 0L, 0L, 0L) < 0
 		    && EINVAL == errno) {
@@ -37,13 +39,13 @@ socketcall(const int nr, const int call,
 	}
 
 	if (have_socketcall) {
-		const long args[] = { a1, a2, a3, a4, a5 };
+		const long args[] = { a1, a2, a3, a4, a5, a6 };
 		rc = syscall(__NR_socketcall, call, args);
 	} else
 #endif
 	{
 		if (nr != -1)
-			rc = syscall(nr, a1, a2, a3, a4, a5);
+			rc = syscall(nr, a1, a2, a3, a4, a5, a6);
 	}
 
 	return rc;

@@ -22,7 +22,7 @@ static int
 sys_recv(int sockfd, const void *buf, unsigned int len, int flags)
 {
 	int rc = socketcall(__NR_recv, SC_recv,
-			    sockfd, (long) buf, len, flags, 0);
+			    sockfd, (long) buf, len, flags, 0, 0);
 	if (rc < 0 && ENOSYS == errno)
 		perror_msg_and_skip("recv");
 	return rc;
