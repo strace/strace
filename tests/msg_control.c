@@ -9,6 +9,7 @@
  */
 
 #include "tests.h"
+#include "scno.h"
 #include <errno.h>
 #include <limits.h>
 #include <stddef.h>
@@ -38,10 +39,40 @@
 # define SOL_TCP 6
 #endif
 
+#ifndef __NR_sendmsg
+# define __NR_sendmsg -1
+#endif
+#define SC_sendmsg 16
+
+static int
+sendmsg_badfd(const struct msghdr *const mh)
+{
+	/*
+	 * These cases test what strace can read even when the kernel rejects
+	 * the fd.  The musl wrapper can reject large control buffers or
+	 * dereference a deliberately inaccessible header before the syscall.
+	 */
+	return socketcall(__NR_sendmsg, SC_sendmsg, -1, (long) mh, 0, 0, 0);
+}
+
 static struct cmsghdr *
 get_cmsghdr(void *const page, const size_t len)
 {
 	return page - CMSG_ALIGN(len);
+}
+
+static void
+set_cmsg_len(struct cmsghdr *const cmsg, const size_t len)
+{
+	/*
+	 * The kernel starts the header with __kernel_size_t (compat_size_t
+	 * for compat calls), which is the width of the tracee's size_t.
+	 * On 64-bit musl this includes the padding next to cmsg_len that
+	 * libc's sendmsg would otherwise clear.
+	 */
+	static_assert(offsetof(struct cmsghdr, cmsg_level) == sizeof(len),
+		      "unexpected control message header layout");
+	memcpy(cmsg, &len, sizeof(len));
 }
 
 static void
@@ -103,8 +134,8 @@ test_scm_rights1(struct msghdr *const mh,
 
 	struct cmsghdr *cmsg = get_cmsghdr(page, msg_controllen);
 
-	if (msg_controllen >= offsetofend(struct cmsghdr, cmsg_len))
-		cmsg->cmsg_len = cmsg_len;
+	if (msg_controllen >= sizeof(size_t))
+		set_cmsg_len(cmsg, cmsg_len);
 	if (msg_controllen >= offsetofend(struct cmsghdr, cmsg_level))
 		cmsg->cmsg_level = SOL_SOCKET;
 	if (msg_controllen >= offsetofend(struct cmsghdr, cmsg_type))
@@ -118,7 +149,7 @@ test_scm_rights1(struct msghdr *const mh,
 	mh->msg_control = cmsg;
 	mh->msg_controllen = msg_controllen;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	int saved_errno = errno;
 
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
@@ -160,15 +191,15 @@ test_scm_rights2(struct msghdr *const mh,
 		get_cmsghdr(page, msg_controllen),
 		(void *) get_cmsghdr(page, msg_controllen) + aligned_cms_len[0]
 	};
-	cmsg[0]->cmsg_len = cmsg_len[0];
+	set_cmsg_len(cmsg[0], cmsg_len[0]);
 	cmsg[0]->cmsg_level = SOL_SOCKET;
 	cmsg[0]->cmsg_type = SCM_RIGHTS;
 	if (cmsg_len[0] > CMSG_LEN(0))
 		memcpy(CMSG_DATA(cmsg[0]), src[0], cmsg_len[0] - CMSG_LEN(0));
 
 	const size_t msg_controllen1 = msg_controllen - aligned_cms_len[0];
-	if (msg_controllen1 >= offsetofend(struct cmsghdr, cmsg_len))
-		cmsg[1]->cmsg_len = cmsg_len[1];
+	if (msg_controllen1 >= sizeof(size_t))
+		set_cmsg_len(cmsg[1], cmsg_len[1]);
 	if (msg_controllen >= offsetofend(struct cmsghdr, cmsg_level))
 		cmsg[1]->cmsg_level = SOL_SOCKET;
 	if (msg_controllen >= offsetofend(struct cmsghdr, cmsg_type))
@@ -181,7 +212,7 @@ test_scm_rights2(struct msghdr *const mh,
 	mh->msg_control = cmsg[0];
 	mh->msg_controllen = msg_controllen;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	int saved_errno = errno;
 
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
@@ -207,7 +238,7 @@ test_scm_rights3(struct msghdr *const mh, void *const page, const size_t nfds)
 	const size_t len = CMSG_SPACE(sizeof(int) * nfds);
 	struct cmsghdr *cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(int) * nfds);
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(int) * nfds));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SCM_RIGHTS;
 	int *fdp = (int *) CMSG_DATA(cmsg);
@@ -217,7 +248,7 @@ test_scm_rights3(struct msghdr *const mh, void *const page, const size_t nfds)
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_SOCKET, cmsg_type=SCM_RIGHTS",
@@ -237,7 +268,7 @@ test_scm_timestamp_old(struct msghdr *const mh, void *const page)
 	size_t len = CMSG_SPACE(sizeof(tv));
 	struct cmsghdr *cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(tv));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(tv)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SO_TIMESTAMP_OLD;
 	memcpy(CMSG_DATA(cmsg), &tv, sizeof(tv));
@@ -245,7 +276,7 @@ test_scm_timestamp_old(struct msghdr *const mh, void *const page)
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_SOCKET, cmsg_type=SO_TIMESTAMP_OLD"
@@ -258,14 +289,14 @@ test_scm_timestamp_old(struct msghdr *const mh, void *const page)
 	len = CMSG_SPACE(sizeof(tv) - sizeof(long));
 	cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(tv) - sizeof(long));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(tv) - sizeof(long)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SO_TIMESTAMP_OLD;
 
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	rc = sendmsg(-1, mh, 0);
+	rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_SOCKET, cmsg_type=SO_TIMESTAMP_OLD, cmsg_data=???}]"
@@ -284,7 +315,7 @@ test_scm_timestampns_old(struct msghdr *const mh, void *const page)
 	size_t len = CMSG_SPACE(sizeof(ts));
 	struct cmsghdr *cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(ts));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(ts)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SO_TIMESTAMPNS_OLD;
 	memcpy(CMSG_DATA(cmsg), &ts, sizeof(ts));
@@ -292,7 +323,7 @@ test_scm_timestampns_old(struct msghdr *const mh, void *const page)
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_SOCKET, cmsg_type=SO_TIMESTAMPNS_OLD"
@@ -305,14 +336,14 @@ test_scm_timestampns_old(struct msghdr *const mh, void *const page)
 	len = CMSG_SPACE(sizeof(ts) - sizeof(long));
 	cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(ts) - sizeof(long));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(ts) - sizeof(long)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SO_TIMESTAMPNS_OLD;
 
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	rc = sendmsg(-1, mh, 0);
+	rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_SOCKET, cmsg_type=SO_TIMESTAMPNS_OLD"
@@ -333,7 +364,7 @@ test_scm_timestamping_old(struct msghdr *const mh, void *const page)
 	size_t len = CMSG_SPACE(sizeof(ts));
 	struct cmsghdr *cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(ts));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(ts)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SO_TIMESTAMPING_OLD;
 	memcpy(CMSG_DATA(cmsg), ts, sizeof(ts));
@@ -341,7 +372,7 @@ test_scm_timestamping_old(struct msghdr *const mh, void *const page)
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_SOCKET, cmsg_type=SO_TIMESTAMPING_OLD"
@@ -359,14 +390,14 @@ test_scm_timestamping_old(struct msghdr *const mh, void *const page)
 	len = CMSG_SPACE(sizeof(ts) - sizeof(long));
 	cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(ts) - sizeof(long));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(ts) - sizeof(long)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SO_TIMESTAMPING_OLD;
 
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	rc = sendmsg(-1, mh, 0);
+	rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_SOCKET, cmsg_type=SO_TIMESTAMPING_OLD"
@@ -386,7 +417,7 @@ test_scm_timestamp_new(struct msghdr *const mh, void *const page)
 	size_t len = CMSG_SPACE(sizeof(tv));
 	struct cmsghdr *cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(tv));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(tv)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SO_TIMESTAMP_NEW;
 	memcpy(CMSG_DATA(cmsg), &tv, sizeof(tv));
@@ -394,7 +425,7 @@ test_scm_timestamp_new(struct msghdr *const mh, void *const page)
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_SOCKET, cmsg_type=SO_TIMESTAMP_NEW"
@@ -407,14 +438,14 @@ test_scm_timestamp_new(struct msghdr *const mh, void *const page)
 	len = CMSG_SPACE(sizeof(tv) - sizeof(long));
 	cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(tv) - sizeof(long));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(tv) - sizeof(long)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SO_TIMESTAMP_NEW;
 
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	rc = sendmsg(-1, mh, 0);
+	rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_SOCKET, cmsg_type=SO_TIMESTAMP_NEW, cmsg_data=???}]"
@@ -433,7 +464,7 @@ test_scm_timestampns_new(struct msghdr *const mh, void *const page)
 	size_t len = CMSG_SPACE(sizeof(ts));
 	struct cmsghdr *cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(ts));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(ts)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SO_TIMESTAMPNS_NEW;
 	memcpy(CMSG_DATA(cmsg), &ts, sizeof(ts));
@@ -441,7 +472,7 @@ test_scm_timestampns_new(struct msghdr *const mh, void *const page)
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_SOCKET, cmsg_type=SO_TIMESTAMPNS_NEW"
@@ -454,14 +485,14 @@ test_scm_timestampns_new(struct msghdr *const mh, void *const page)
 	len = CMSG_SPACE(sizeof(ts) - sizeof(long));
 	cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(ts) - sizeof(long));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(ts) - sizeof(long)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SO_TIMESTAMPNS_NEW;
 
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	rc = sendmsg(-1, mh, 0);
+	rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_SOCKET, cmsg_type=SO_TIMESTAMPNS_NEW"
@@ -482,7 +513,7 @@ test_scm_timestamping_new(struct msghdr *const mh, void *const page)
 	size_t len = CMSG_SPACE(sizeof(ts));
 	struct cmsghdr *cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(ts));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(ts)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SO_TIMESTAMPING_NEW;
 	memcpy(CMSG_DATA(cmsg), ts, sizeof(ts));
@@ -490,7 +521,7 @@ test_scm_timestamping_new(struct msghdr *const mh, void *const page)
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_SOCKET, cmsg_type=SO_TIMESTAMPING_NEW"
@@ -508,14 +539,14 @@ test_scm_timestamping_new(struct msghdr *const mh, void *const page)
 	len = CMSG_SPACE(sizeof(ts) - sizeof(long));
 	cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(ts) - sizeof(long));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(ts) - sizeof(long)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SO_TIMESTAMPING_NEW;
 
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	rc = sendmsg(-1, mh, 0);
+	rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_SOCKET, cmsg_type=SO_TIMESTAMPING_NEW"
@@ -552,7 +583,7 @@ test_scm_security(struct msghdr *const mh,
 
 	struct cmsghdr *cmsg = get_cmsghdr(page, msg_controllen);
 
-	cmsg->cmsg_len = cmsg_len;
+	set_cmsg_len(cmsg, cmsg_len);
 	cmsg->cmsg_level = cmsg_level;
 	cmsg->cmsg_type = SCM_SECURITY;
 
@@ -564,7 +595,7 @@ test_scm_security(struct msghdr *const mh,
 	mh->msg_control = cmsg;
 	mh->msg_controllen = msg_controllen;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	int saved_errno = errno;
 
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
@@ -590,14 +621,14 @@ test_unknown_type(struct msghdr *const mh,
 {
 	struct cmsghdr *cmsg = get_cmsghdr(page, CMSG_LEN(0));
 
-	cmsg->cmsg_len = CMSG_LEN(0);
+	set_cmsg_len(cmsg, CMSG_LEN(0));
 	cmsg->cmsg_level = cmsg_level;
 	cmsg->cmsg_type = 0xfacefeed;
 
 	mh->msg_control = cmsg;
 	mh->msg_controllen = cmsg->cmsg_len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u, cmsg_level=%s"
 	       ", cmsg_type=%#x /* %s */}], msg_controllen=%u, msg_flags=0}"
@@ -607,7 +638,7 @@ test_unknown_type(struct msghdr *const mh,
 
 	unsigned char sym = 'A';
 	cmsg = get_cmsghdr(page, CMSG_LEN(sizeof(sym)));
-	cmsg->cmsg_len = CMSG_LEN(sizeof(sym));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(sym)));
 	cmsg->cmsg_level = cmsg_level;
 	cmsg->cmsg_type = 0xfacefeed;
 
@@ -616,7 +647,7 @@ test_unknown_type(struct msghdr *const mh,
 
 	memcpy(CMSG_DATA(cmsg), &sym, sizeof(sym));
 
-	rc = sendmsg(-1, mh, 0);
+	rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u, cmsg_level=%s"
 	       ", cmsg_type=%#x /* %s */, cmsg_data=\"\\x%x\"}]"
@@ -701,14 +732,14 @@ test_sol_socket(struct msghdr *const mh, void *const page)
 
 	unsigned char sym = 'A';
 	struct cmsghdr *cmsg = get_cmsghdr(page, CMSG_LEN(sizeof(sym)));
-	cmsg->cmsg_len = CMSG_LEN(sizeof(sym));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(sym)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SCM_PIDFD_THREAD;
 	memcpy(CMSG_DATA(cmsg), &sym, sizeof(sym));
 	mh->msg_control = cmsg;
 	mh->msg_controllen = cmsg->cmsg_len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u, cmsg_level=SOL_SOCKET"
 	       ", cmsg_type=SCM_PIDFD_THREAD, cmsg_data=\"\\x41\"}]"
@@ -718,14 +749,14 @@ test_sol_socket(struct msghdr *const mh, void *const page)
 
 	const int pidfd = 42;
 	cmsg = get_cmsghdr(page, CMSG_LEN(sizeof(pidfd)));
-	cmsg->cmsg_len = CMSG_LEN(sizeof(pidfd));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(pidfd)));
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SCM_PIDFD_THREAD;
 	memcpy(CMSG_DATA(cmsg), &pidfd, sizeof(pidfd));
 	mh->msg_control = cmsg;
 	mh->msg_controllen = cmsg->cmsg_len;
 
-	rc = sendmsg(-1, mh, 0);
+	rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u, cmsg_level=SOL_SOCKET"
 	       ", cmsg_type=SCM_PIDFD_THREAD, cmsg_data=%d}]"
@@ -743,7 +774,7 @@ test_ip_pktinfo(struct msghdr *const mh, void *const page,
 	const unsigned int len = CMSG_SPACE(sizeof(struct in_pktinfo));
 	struct cmsghdr *const cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(struct in_pktinfo));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(struct in_pktinfo)));
 	cmsg->cmsg_level = SOL_IP;
 	cmsg->cmsg_type = cmsg_type;
 
@@ -755,7 +786,7 @@ test_ip_pktinfo(struct msghdr *const mh, void *const page,
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u, cmsg_level=SOL_IP"
 	       ", cmsg_type=%s, cmsg_data={ipi_ifindex=%s"
@@ -773,7 +804,7 @@ test_ip_uint(struct msghdr *const mh, void *const page,
 	const unsigned int len = CMSG_SPACE(sizeof(int));
 	struct cmsghdr *const cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(int));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(int)));
 	cmsg->cmsg_level = SOL_IP;
 	cmsg->cmsg_type = cmsg_type;
 
@@ -783,7 +814,7 @@ test_ip_uint(struct msghdr *const mh, void *const page,
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_IP, cmsg_type=%s, cmsg_data=[%u]}]"
@@ -799,7 +830,7 @@ test_ip_uint8_t(struct msghdr *const mh, void *const page,
 	const unsigned int len = CMSG_SPACE(1);
 	struct cmsghdr *const cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(1);
+	set_cmsg_len(cmsg, CMSG_LEN(1));
 	cmsg->cmsg_level = SOL_IP;
 	cmsg->cmsg_type = cmsg_type;
 	*CMSG_DATA(cmsg) = 'A';
@@ -807,7 +838,7 @@ test_ip_uint8_t(struct msghdr *const mh, void *const page,
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_IP, cmsg_type=%s, cmsg_data=[%#x]}]"
@@ -841,7 +872,7 @@ test_ip_opts(struct msghdr *const mh, void *const page,
 	unsigned int len = CMSG_SPACE(opts_len);
 	struct cmsghdr *cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(opts_len);
+	set_cmsg_len(cmsg, CMSG_LEN(opts_len));
 	cmsg->cmsg_level = SOL_IP;
 	cmsg->cmsg_type = cmsg_type;
 	for (unsigned int i = 0; i < opts_len; ++i)
@@ -850,7 +881,7 @@ test_ip_opts(struct msghdr *const mh, void *const page,
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_IP, cmsg_type=%s, cmsg_data=[",
@@ -879,7 +910,7 @@ test_ip_recverr(struct msghdr *const mh, void *const page,
 	const unsigned int len = CMSG_SPACE(sizeof(struct sock_ee));
 	struct cmsghdr *const cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(struct sock_ee));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(struct sock_ee)));
 	cmsg->cmsg_level = SOL_IP;
 	cmsg->cmsg_type = cmsg_type;
 
@@ -897,7 +928,7 @@ test_ip_recverr(struct msghdr *const mh, void *const page,
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u, cmsg_level=SOL_IP"
 	       ", cmsg_type=%s, cmsg_data={ee_errno=%u, ee_origin=%u"
@@ -921,7 +952,7 @@ test_ip_origdstaddr(struct msghdr *const mh, void *const page,
 	const unsigned int len = CMSG_SPACE(sizeof(struct sockaddr_in));
 	struct cmsghdr *const cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(struct sockaddr_in));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(struct sockaddr_in)));
 	cmsg->cmsg_level = SOL_IP;
 	cmsg->cmsg_type = cmsg_type;
 
@@ -933,7 +964,7 @@ test_ip_origdstaddr(struct msghdr *const mh, void *const page,
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u, cmsg_level=SOL_IP"
 	       ", cmsg_type=%s, cmsg_data={sa_family=AF_INET"
@@ -952,7 +983,7 @@ test_ip_protocol(struct msghdr *const mh, void *const page,
 	const unsigned int len = CMSG_SPACE(sizeof(int));
 	struct cmsghdr *const cmsg = get_cmsghdr(page, len);
 
-	cmsg->cmsg_len = CMSG_LEN(sizeof(int));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(int)));
 	cmsg->cmsg_level = SOL_IP;
 	cmsg->cmsg_type = cmsg_type;
 
@@ -962,7 +993,7 @@ test_ip_protocol(struct msghdr *const mh, void *const page,
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u"
 	       ", cmsg_level=SOL_IP, cmsg_type=%s, cmsg_data=[%s]}]"
@@ -1011,14 +1042,14 @@ test_unknown_level(struct msghdr *const mh, void *const page)
 {
 	struct cmsghdr *cmsg = get_cmsghdr(page, CMSG_LEN(0));
 
-	cmsg->cmsg_len = CMSG_LEN(0);
+	set_cmsg_len(cmsg, CMSG_LEN(0));
 	cmsg->cmsg_level = SOL_TCP;
 	cmsg->cmsg_type = 0xdeadbeef;
 
 	mh->msg_control = cmsg;
 	mh->msg_controllen = cmsg->cmsg_len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u, cmsg_level=%s"
 	       ", cmsg_type=%#x}], msg_controllen=%u, msg_flags=0}"
@@ -1028,7 +1059,7 @@ test_unknown_level(struct msghdr *const mh, void *const page)
 
 	unsigned char sym = 'A';
 	cmsg = get_cmsghdr(page, CMSG_LEN(sizeof(sym)));
-	cmsg->cmsg_len = CMSG_LEN(sizeof(sym));
+	set_cmsg_len(cmsg, CMSG_LEN(sizeof(sym)));
 	cmsg->cmsg_level = SOL_TCP;
 	cmsg->cmsg_type = 0xdeadbeef;
 
@@ -1037,7 +1068,7 @@ test_unknown_level(struct msghdr *const mh, void *const page)
 
 	memcpy(CMSG_DATA(cmsg), &sym, sizeof(sym));
 
-	rc = sendmsg(-1, mh, 0);
+	rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=[{cmsg_len=%u, cmsg_level=%s"
 	       ", cmsg_type=%#x, cmsg_data=\"\\x%x\"}]"
@@ -1060,14 +1091,14 @@ test_big_len(struct msghdr *const mh)
 
 	const size_t len = optmem_max * 2;
 	struct cmsghdr *const cmsg = tail_alloc(len);
-	cmsg->cmsg_len = len;
+	set_cmsg_len(cmsg, len);
 	cmsg->cmsg_level = SOL_SOCKET;
 	cmsg->cmsg_type = SCM_RIGHTS;
 
 	mh->msg_control = cmsg;
 	mh->msg_controllen = len;
 
-	int rc = sendmsg(-1, mh, 0);
+	int rc = sendmsg_badfd(mh);
 	if (EBADF != errno)
 		perror_msg_and_skip("sendmsg");
 
@@ -1082,21 +1113,21 @@ test_big_len(struct msghdr *const mh)
 
 int main(int ac, const char **av)
 {
-	int rc = sendmsg(-1, 0, 0);
+	int rc = sendmsg_badfd(NULL);
 	printf("sendmsg(-1, NULL, 0) = %s\n", sprintrc(rc));
 
 	TAIL_ALLOC_OBJECT_CONST_PTR(struct msghdr, mh);
 	memset(mh, 0, sizeof(*mh));
 	test_big_len(mh);
 
-	rc = sendmsg(-1, mh + 1, 0);
+	rc = sendmsg_badfd(mh + 1);
 	printf("sendmsg(-1, %p, 0) = %s\n",
 	       mh + 1, sprintrc(rc));
 
 	void *page = tail_alloc(1024) + 1024;
 	mh->msg_control = page;
 	mh->msg_controllen = CMSG_LEN(0);
-	rc = sendmsg(-1, mh, 0);
+	rc = sendmsg_badfd(mh);
 	printf("sendmsg(-1, {msg_name=NULL, msg_namelen=0, msg_iov=NULL"
 	       ", msg_iovlen=0, msg_control=%p, msg_controllen=%u"
 	       ", msg_flags=0}, 0) = %s\n",
