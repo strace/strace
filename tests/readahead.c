@@ -42,8 +42,8 @@ static const int fds[] = {
 	0x7fffffff,
 };
 
-static const off64_t offsets[] = {
-	-0x8000000000000000LL,
+static const int64_t offsets[] = {
+	INT64_MIN,
 	-0x5060708090a0b0c0LL,
 	-1LL,
 	 0,
