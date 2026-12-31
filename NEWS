@@ -28,6 +28,7 @@ Noteworthy changes in release ?.? (????-??-??)
   * Fixed a test-suite build failure with newer musl headers.
   * Fixed recvfrom and netlink_protocol test build failures with Alpine's
     fortified headers.
+  * Fixed build failures in legacy timeval tests on 32-bit musl.
   * Fixed a readlinkat test failure when linked statically with glibc.
 
 Noteworthy changes in release 7.4 (2026-12-22)

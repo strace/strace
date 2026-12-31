@@ -58,7 +58,7 @@ main(void)
 	       tz->tz_minuteswest, tz->tz_dsttime, sprintrc(-1));
 
 	tv->tv_sec = (typeof(tv->tv_sec)) 0xcafef00ddeadbeefLL;
-	tv->tv_usec = (suseconds_t) 0xbadc0dedfacefeedLL;
+	tv->tv_usec = (typeof(tv->tv_usec)) 0xbadc0dedfacefeedLL;
 	assert(syscall(__NR_settimeofday, tv, tz) == -1);
 	printf("settimeofday({tv_sec=%lld, tv_usec=%llu}"
 	       ", {tz_minuteswest=%d, tz_dsttime=%d}) = %s\n",
