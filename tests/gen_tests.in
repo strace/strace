@@ -1106,7 +1106,7 @@ read-write	-a15 -eread=0,5 -ewrite=1,4 -e trace=read,write -P read-write-tmpfile
 readahead	-a1
 readdir	-a16
 readlink	-xx
-readlinkat	-xx
+readlinkat	-xx -P test.readlinkat.link
 reboot		-s 256
 recv-MSG_TRUNC	-a26 -e trace=recv
 recvfrom	-a35
